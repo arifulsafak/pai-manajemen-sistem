@@ -1,0 +1,65 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny catch-all
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isImage() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    function isAllowedDocument() {
+      return request.resource.contentType.matches('application/pdf')
+        || request.resource.contentType.matches('application/vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|spreadsheetml\\.sheet)');
+    }
+
+    function isUnderSize(maxMb) {
+      return request.resource.size > 0 && request.resource.size <= maxMb * 1024 * 1024;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'arifulsafak@gmail.com';
+    }
+
+    function hasProfile() {
+      return isSignedIn()
+        && firestore.exists(/databases/ai-studio-45714a6a-e615-4bf2-b68b-3bdf94872d7a/documents/userProfiles/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return firestore.get(/databases/ai-studio-45714a6a-e615-4bf2-b68b-3bdf94872d7a/documents/userProfiles/$(request.auth.uid)).data;
+    }
+
+    function hasSchoolAccess(schoolId) {
+      return isBootstrappedAdmin()
+        || (hasProfile()
+          && userProfile().isActive == true
+          && userProfile().schoolId == schoolId);
+    }
+
+    // Folder dokumen sekolah (maks 10 MB, PDF/DOCX/XLSX)
+    match /schools/{schoolId}/documents/{fileName} {
+      allow read: if hasSchoolAccess(schoolId);
+      allow write: if hasSchoolAccess(schoolId)
+        && isAllowedDocument()
+        && isUnderSize(10);
+      allow delete: if isBootstrappedAdmin()
+        || (hasSchoolAccess(schoolId) && userProfile().role == 'admin');
+    }
+
+    // Folder media & foto kegiatan / profil siswa (maks 2 MB, JPG/PNG/WEBP)
+    match /schools/{schoolId}/media/{fileName} {
+      allow read: if hasSchoolAccess(schoolId);
+      allow write: if hasSchoolAccess(schoolId)
+        && isImage()
+        && isUnderSize(2);
+      allow delete: if hasSchoolAccess(schoolId);
+    }
+  }
+}

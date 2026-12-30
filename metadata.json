@@ -1,0 +1,6 @@
+{
+  "name": "PAI Management System",
+  "description": "Sistem Manajemen Pendidikan Agama Islam dan Budi Pekerti — SDN 3 Genteng Wetan (NPSN 20525366)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1715 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna dan peran (RBAC) untuk guru PAI dan admin SDN 3 Genteng Wetan",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "guru"]
+        },
+        "schoolId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "nip": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "schoolId", "isActive", "createdAt", "updatedAt"]
+    },
+    "School": {
+      "title": "School",
+      "description": "Identitas resmi satuan pendidikan SDN 3 Genteng Wetan",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "npsn": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "educationLevel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "headmasterName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "headmasterNip": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "paiTeacherName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "paiTeacherNip": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "activeAcademicYearId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["schoolId", "name", "npsn", "educationLevel", "address", "headmasterName", "paiTeacherName", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AcademicYear": {
+      "title": "AcademicYear",
+      "description": "Data tahun ajaran, semester aktif, kurikulum, dan status arsip",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^[0-9]{4}/[0-9]{4}$"
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "activeSemester": {
+          "type": "string",
+          "enum": ["ganjil", "genap"]
+        },
+        "curriculumType": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive", "archived"]
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "clientTxId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["schoolId", "name", "startDate", "endDate", "activeSemester", "curriculumType", "status", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AdminTask": {
+      "title": "AdminTask",
+      "description": "Daftar tugas dan pengingat administrasi pembelajaran guru PAI",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "academicYearId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": ["kurikulum", "jurnal", "asesmen", "tahfidz", "administrasi"]
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "completed"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "clientTxId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["schoolId", "academicYearId", "title", "category", "dueDate", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Log aktivitas sistem yang bersifat append-only dan tidak dapat dimodifikasi",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "academicYearId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "guru"]
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "entityType": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "entityId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["schoolId", "actorUid", "actorName", "actorRole", "action", "entityType", "entityId", "summary", "createdAt"]
+    },
+    "ClassRoom": {
+      "title": "ClassRoom",
+      "description": "Data rombongan belajar kelas I–VI SDN 3 Genteng Wetan",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grade": { "type": "integer" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "homeroomTeacher": { "type": "string", "maxLength": 120 },
+        "capacity": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "grade", "name", "phase", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Biodata induk peserta didik kelas I–VI terpisah dari riwayat enrollment",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "nis": { "type": "string", "maxLength": 20, "pattern": "^[a-zA-Z0-9\\-\\/]*$" },
+        "nisn": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{10})?$" },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "birthPlace": { "type": "string", "maxLength": 80 },
+        "birthDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "currentClassId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "currentGrade": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "inactive", "graduated", "transferred"] },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "clientTxId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "fullName", "nis", "nisn", "gender", "birthPlace", "birthDate", "currentClassId", "currentGrade", "isActive", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Riwayat penempatan kelas dan kenaikan kelas peserta didik per tahun ajaran",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearName": { "type": "string", "maxLength": 20 },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "promoted", "retained", "graduated", "transferred", "inactive"] },
+        "enrolledAt": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "studentId", "academicYearId", "academicYearName", "classId", "className", "grade", "status", "enrolledAt", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "CurriculumItem": {
+      "title": "CurriculumItem",
+      "description": "Capaian Pembelajaran (CP) dan Elemen PAI resmi per tahun ajaran dan fase",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "element": { "type": "string", "maxLength": 60 },
+        "code": { "type": "string", "maxLength": 30 },
+        "cpText": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "sourceDocument": { "type": "string", "maxLength": 200 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "phase", "element", "code", "cpText", "sourceDocument", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "LearningObjective": {
+      "title": "LearningObjective",
+      "description": "Tujuan Pembelajaran (TP) dan urutan Alur Tujuan Pembelajaran (ATP)",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "curriculumItemId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "grade": { "type": "integer" },
+        "element": { "type": "string", "maxLength": 60 },
+        "code": { "type": "string", "maxLength": 30 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "atpOrder": { "type": "integer" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "jpAllocation": { "type": "integer" },
+        "sourceReference": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "curriculumItemId", "phase", "grade", "element", "code", "description", "atpOrder", "semester", "jpAllocation", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Material": {
+      "title": "Material",
+      "description": "Materi pembelajaran terhubung dengan Tujuan Pembelajaran (TP)",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learningObjectiveId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "grade": { "type": "integer" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "jpAllocation": { "type": "integer" },
+        "resourceRef": { "type": "string", "maxLength": 300 },
+        "resourceUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "learningObjectiveId", "phase", "grade", "semester", "title", "summary", "jpAllocation", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "LearningPlan": {
+      "title": "LearningPlan",
+      "description": "Program Tahunan (Prota) dan Program Semester (Prosem) beserta pemetaan JP",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planType": { "type": "string", "enum": ["prota", "prosem"] },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "learningObjectiveId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "materialTitle": { "type": "string", "maxLength": 160 },
+        "jpAllocation": { "type": "integer" },
+        "month": { "type": "string", "maxLength": 20 },
+        "weekRange": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "planType", "grade", "phase", "semester", "learningObjectiveId", "materialTitle", "jpAllocation", "month", "weekRange", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AcademicEvent": {
+      "title": "AcademicEvent",
+      "description": "Kalender akademik sekolah per tahun ajaran dan semester",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["efektif", "asesmen", "libur", "kegiatan", "keagamaan", "rapor"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "startDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "endDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "affectsTeaching": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "title", "category", "semester", "startDate", "endDate", "affectsTeaching", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "TeachingSchedule": {
+      "title": "TeachingSchedule",
+      "description": "Jadwal mengajar PAI kelas I–VI per hari dan jam pelajaran",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "dayOfWeek": { "type": "integer" },
+        "startTime": { "type": "string", "maxLength": 5, "pattern": "^[0-9]{2}:[0-9]{2}$" },
+        "endTime": { "type": "string", "maxLength": 5, "pattern": "^[0-9]{2}:[0-9]{2}$" },
+        "jpCount": { "type": "integer" },
+        "room": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "classId", "className", "grade", "phase", "semester", "dayOfWeek", "startTime", "endTime", "jpCount", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "LessonModule": {
+      "title": "LessonModule",
+      "description": "Modul Ajar PAI terintegrasi CP/TP/ATP dengan Pembelajaran Mendalam dan Kurikulum Berbasis Cinta",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "curriculumItemId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learningObjectiveId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "materialId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "jpAllocation": { "type": "integer" },
+        "meetingCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "ready", "archived"] },
+        "learningGoal": { "type": "string", "maxLength": 1500 },
+        "materialSummary": { "type": "string", "maxLength": 1500 },
+        "prerequisites": { "type": "string", "maxLength": 800 },
+        "mediaResources": { "type": "string", "maxLength": 800 },
+        "openingActivity": { "type": "string", "maxLength": 2000 },
+        "coreActivity": { "type": "string", "maxLength": 4000 },
+        "closingActivity": { "type": "string", "maxLength": 2000 },
+        "assessmentPlan": { "type": "string", "maxLength": 2500 },
+        "differentiation": { "type": "string", "maxLength": 2000 },
+        "reflection": { "type": "string", "maxLength": 2000 },
+        "deepLearning": { "type": "string", "maxLength": 2500 },
+        "loveCurriculumThemes": { "type": "array", "items": { "type": "string" } },
+        "loveCurriculumNotes": { "type": "string", "maxLength": 2000 },
+        "sourceDocument": { "type": "string", "maxLength": 200 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "title", "code", "curriculumItemId", "learningObjectiveId", "grade", "phase", "semester", "jpAllocation", "meetingCount", "status", "learningGoal", "materialSummary", "prerequisites", "mediaResources", "openingActivity", "coreActivity", "closingActivity", "assessmentPlan", "differentiation", "reflection", "deepLearning", "loveCurriculumThemes", "loveCurriculumNotes", "sourceDocument", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "TeachingJournal": {
+      "title": "TeachingJournal",
+      "description": "Jurnal mengajar harian guru PAI per tanggal, kelas, TP, kehadiran, refleksi, dan tindak lanjut",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "jpCount": { "type": "integer" },
+        "learningObjectiveId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonModuleId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "materialTitle": { "type": "string", "maxLength": 160 },
+        "method": { "type": "string", "maxLength": 160 },
+        "activities": { "type": "string", "maxLength": 2500 },
+        "reflection": { "type": "string", "maxLength": 1500 },
+        "followUp": { "type": "string", "maxLength": 1500 },
+        "attendanceSummary": { "type": "object" },
+        "attendanceRecords": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "date", "classId", "className", "grade", "phase", "semester", "jpCount", "learningObjectiveId", "materialTitle", "method", "activities", "reflection", "followUp", "attendanceSummary", "attendanceRecords", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "QuestionBankItem": {
+      "title": "QuestionBankItem",
+      "description": "Bank soal dan kisi-kisi PAI terhubung ke Tujuan Pembelajaran",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learningObjectiveId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "element": { "type": "string", "maxLength": 60 },
+        "questionType": { "type": "string", "enum": ["pg", "isian", "uraian", "praktik", "proyek", "lisan"] },
+        "cognitiveLevel": { "type": "string", "enum": ["C1", "C2", "C3", "C4", "C5", "C6"] },
+        "difficulty": { "type": "string", "enum": ["mudah", "sedang", "sukar"] },
+        "indicator": { "type": "string", "maxLength": 300 },
+        "prompt": { "type": "string", "maxLength": 2000 },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "answerKey": { "type": "string", "maxLength": 1000 },
+        "maxScore": { "type": "integer" },
+        "sourceReference": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "learningObjectiveId", "grade", "phase", "semester", "element", "questionType", "cognitiveLevel", "difficulty", "indicator", "prompt", "options", "answerKey", "maxScore", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Instrumen asesmen PAI (diagnostik, formatif, sumatif, praktik, proyek, observasi, portofolio) beserta rubrik dan KKTP",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["diagnostik", "formatif", "sumatif", "praktik", "proyek", "observasi", "portofolio"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "learningObjectiveId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "maxScore": { "type": "integer" },
+        "kktpScore": { "type": "integer" },
+        "weight": { "type": "integer" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "rubricCriteria": { "type": "array" },
+        "questionIds": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "title", "type", "classId", "className", "grade", "phase", "semester", "learningObjectiveId", "date", "maxScore", "kktpScore", "weight", "description", "rubricCriteria", "questionIds", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Score": {
+      "title": "Score",
+      "description": "Nilai peserta didik per asesmen dengan dukungan remedial dan pengayaan (tidak dapat dihapus permanen)",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assessmentId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grade": { "type": "integer" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "learningObjectiveId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rawScore": { "type": "number" },
+        "hasRemedial": { "type": "boolean" },
+        "remedialScore": { "type": "number" },
+        "finalScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["tuntas", "belum_tuntas", "pengayaan"] },
+        "remedialNote": { "type": "string", "maxLength": 500 },
+        "enrichmentNote": { "type": "string", "maxLength": 500 },
+        "feedback": { "type": "string", "maxLength": 500 },
+        "revisionCount": { "type": "integer" },
+        "lastChangeReason": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "assessmentId", "studentId", "studentName", "classId", "grade", "semester", "learningObjectiveId", "rawScore", "hasRemedial", "remedialScore", "finalScore", "status", "remedialNote", "enrichmentNote", "feedback", "revisionCount", "lastChangeReason", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "ScoreHistory": {
+      "title": "ScoreHistory",
+      "description": "Riwayat perubahan nilai bersifat append-only untuk audit akademik",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scoreId": { "type": "string", "maxLength": 200 },
+        "assessmentId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "previousScore": { "type": "number" },
+        "newScore": { "type": "number" },
+        "previousStatus": { "type": "string", "maxLength": 30 },
+        "newStatus": { "type": "string", "maxLength": 30 },
+        "changeType": { "type": "string", "enum": ["input", "koreksi", "remedial", "pengayaan"] },
+        "reason": { "type": "string", "maxLength": 200 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "academicYearId", "scoreId", "assessmentId", "studentId", "studentName", "previousScore", "newScore", "previousStatus", "newStatus", "changeType", "reason", "actorUid", "actorName", "createdAt"]
+    },
+    "TahfidzTarget": {
+      "title": "TahfidzTarget",
+      "description": "Target hafalan Al-Qur'an per kelas atau peserta didik berdasarkan nomor surah dan rentang ayat tervalidasi",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["class", "student"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "surahNumber": { "type": "integer" },
+        "surahName": { "type": "string", "maxLength": 60 },
+        "startVerse": { "type": "integer" },
+        "endVerse": { "type": "integer" },
+        "verseCount": { "type": "integer" },
+        "dueDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "scope", "classId", "className", "grade", "phase", "semester", "surahNumber", "surahName", "startVerse", "endVerse", "verseCount", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "TahfidzRecord": {
+      "title": "TahfidzRecord",
+      "description": "Riwayat setoran hafalan baru dan murajaah dengan penilaian kelancaran, ketepatan, tajwid, makhraj, dan adab (tanpa menghapus riwayat)",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "targetId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "entryType": { "type": "string", "enum": ["setoran", "murajaah"] },
+        "surahNumber": { "type": "integer" },
+        "surahName": { "type": "string", "maxLength": 60 },
+        "startVerse": { "type": "integer" },
+        "endVerse": { "type": "integer" },
+        "verseCount": { "type": "integer" },
+        "fluencyScore": { "type": "integer" },
+        "accuracyScore": { "type": "integer" },
+        "tajwidScore": { "type": "integer" },
+        "makhrajScore": { "type": "integer" },
+        "adabScore": { "type": "integer" },
+        "averageScore": { "type": "number" },
+        "predicate": { "type": "string", "enum": ["mumtaz", "jayyid_jiddan", "jayyid", "maqbul", "perlu_bimbingan"] },
+        "status": { "type": "string", "enum": ["lulus", "ulang"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "examinerName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "studentId", "studentName", "classId", "className", "grade", "phase", "semester", "date", "entryType", "surahNumber", "surahName", "startVerse", "endVerse", "verseCount", "fluencyScore", "accuracyScore", "tajwidScore", "makhrajScore", "adabScore", "averageScore", "predicate", "status", "notes", "examinerName", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "DocumentArchive": {
+      "title": "DocumentArchive",
+      "description": "Metadata arsip dokumen dan perangkat ajar guru PAI berbasis tautan aman HTTP(S) ramah Spark Plan",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["kurikulum", "prota_prosem", "modul_ajar", "jadwal", "jurnal", "asesmen", "tahfidz", "surat_sk", "laporan", "lainnya"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap", "tahunan"] },
+        "gradeScope": { "type": "string", "maxLength": 40 },
+        "documentNumber": { "type": "string", "maxLength": 80 },
+        "documentDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "storageType": { "type": "string", "enum": ["external_link", "physical_archive"] },
+        "fileUrl": { "type": "string", "maxLength": 500 },
+        "fileFormat": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["aktif", "arsip"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "title", "category", "semester", "gradeScope", "storageType", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AttendanceSession": {
+      "title": "AttendanceSession",
+      "description": "Pencatatan absensi harian peserta didik per kelas, tanggal, dan tahun ajaran (idempoten per kelas dan tanggal)",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "sessionLabel": { "type": "string", "maxLength": 80 },
+        "records": { "type": "object" },
+        "studentNotes": { "type": "object" },
+        "summary": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "recordedByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "date", "classId", "className", "grade", "phase", "semester", "records", "studentNotes", "summary", "recordedByName", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AttitudeIndicator": {
+      "title": "AttitudeIndicator",
+      "description": "Indikator perilaku yang dapat diamati untuk 10 aspek sikap KI-1 Spiritual dan KI-2 Sosial",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "aspectType": { "type": "string", "enum": ["spiritual", "social"] },
+        "aspectCode": { "type": "string", "enum": ["ketaatan_beribadah", "berperilaku_syukur", "berdoa", "toleransi", "jujur", "disiplin", "tanggung_jawab", "santun", "peduli", "percaya_diri"] },
+        "text": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "aspectType", "aspectCode", "text", "isDefault", "isActive", "orderIndex", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AttitudeObservation": {
+      "title": "AttitudeObservation",
+      "description": "Catatan jurnal observasi sikap faktual peserta didik dengan skor 1-4 atau BTD",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "aspectType": { "type": "string", "enum": ["spiritual", "social"] },
+        "aspectCode": { "type": "string", "enum": ["ketaatan_beribadah", "berperilaku_syukur", "berdoa", "toleransi", "jujur", "disiplin", "tanggung_jawab", "santun", "peduli", "percaya_diri"] },
+        "indicatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "indicatorText": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "observationDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "observationType": { "type": "string", "enum": ["observasi_langsung", "pembiasaan", "pembelajaran", "kelompok", "keagamaan", "refleksi_diri"] },
+        "context": { "type": "string", "maxLength": 250 },
+        "factualEvidence": { "type": "string", "maxLength": 1000 },
+        "score": { "type": "integer" },
+        "status": { "type": "string", "enum": ["scored", "btd"] },
+        "observerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "observerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "revisionCount": { "type": "integer" },
+        "lastChangeReason": { "type": "string", "maxLength": 250 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "grade", "studentId", "studentName", "teacherId", "aspectType", "aspectCode", "indicatorId", "indicatorText", "observationDate", "observationType", "context", "factualEvidence", "status", "observerId", "observerName", "revisionCount", "lastChangeReason", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AttitudeAssessment": {
+      "title": "AttitudeAssessment",
+      "description": "Status penguncian dan periode pengamatan rekap penilaian sikap per kelas dan semester",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isLocked": { "type": "boolean" },
+        "lockedAtIso": { "type": "string", "maxLength": 40 },
+        "lockedByName": { "type": "string", "maxLength": 120 },
+        "periodLabel": { "type": "string", "maxLength": 100 },
+        "unlockReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "teacherId", "isLocked", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AttitudeDescription": {
+      "title": "AttitudeDescription",
+      "description": "Deskripsi perkembangan sikap spiritual dan sosial per peserta didik yang disetujui guru",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap", "tahunan"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spiritualText": { "type": "string", "maxLength": 1500 },
+        "socialText": { "type": "string", "maxLength": 1500 },
+        "combinedText": { "type": "string", "maxLength": 2500 },
+        "isApproved": { "type": "boolean" },
+        "approvedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "studentId", "studentName", "teacherId", "spiritualText", "socialText", "combinedText", "isApproved", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "GradeImportBatch": {
+      "title": "GradeImportBatch",
+      "description": "Riwayat batch impor nilai Excel/CSV pada PAI Integrated Gradebook.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "category": { "type": "string", "enum": ["sumatif", "praktik", "proyek", "sikap", "kedisiplinan", "tahfidz", "pembiasaan", "rekap_kelas"] },
+        "targetAssessmentId": { "type": "string", "maxLength": 128 },
+        "targetAssessmentTitle": { "type": "string", "maxLength": 160 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fileFormat": { "type": "string", "enum": ["xlsx", "xls", "csv"] },
+        "sourceNote": { "type": "string", "maxLength": 300 },
+        "sourceHash": { "type": "string", "maxLength": 120 },
+        "duplicatePolicy": { "type": "string", "enum": ["skip", "update", "create_new"] },
+        "totalRows": { "type": "integer" },
+        "validRows": { "type": "integer" },
+        "importedRows": { "type": "integer" },
+        "updatedRows": { "type": "integer" },
+        "skippedRows": { "type": "integer" },
+        "errorRows": { "type": "integer" },
+        "status": { "type": "string", "enum": ["completed", "partial", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "category", "targetAssessmentId", "targetAssessmentTitle", "fileName", "fileFormat", "sourceNote", "sourceHash", "duplicatePolicy", "totalRows", "validRows", "importedRows", "updatedRows", "skippedRows", "errorRows", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "GradeImportError": {
+      "title": "GradeImportError",
+      "description": "Log kesalahan, peringatan, dan duplikasi per baris dari sebuah batch impor nilai (append-only).",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rowNumber": { "type": "integer" },
+        "studentRef": { "type": "string", "maxLength": 160 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "severity": { "type": "string", "enum": ["error", "duplicate", "warning"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "batchId", "rowNumber", "studentRef", "reason", "severity", "createdAt", "createdBy"]
+    },
+    "DisciplineRecord": {
+      "title": "DisciplineRecord",
+      "description": "Catatan kedisiplinan dan pelengkap rekap kehadiran peserta didik (memisahkan sakit/izin sah dari alpha dan keterlambatan).",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "hadirCount": { "type": "integer" },
+        "sakitCount": { "type": "integer" },
+        "izinCount": { "type": "integer" },
+        "alphaCount": { "type": "integer" },
+        "lateCount": { "type": "integer" },
+        "orderlinessScore": { "type": "integer" },
+        "agreementScore": { "type": "integer" },
+        "disciplineNotes": { "type": "string", "maxLength": 400 },
+        "source": { "type": "string", "enum": ["manual", "import", "attendance_sync"] },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "studentId", "studentName", "date", "hadirCount", "sakitCount", "izinCount", "alphaCount", "lateCount", "orderlinessScore", "agreementScore", "disciplineNotes", "source", "importBatchId", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "HabituationRecord": {
+      "title": "HabituationRecord",
+      "description": "Catatan partisipasi kegiatan pembiasaan keagamaan peserta didik.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "activityName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "participationStatus": { "type": "string", "enum": ["rutin", "sering", "mulai", "perlu_bimbingan", "btd"] },
+        "frequency": { "type": "integer" },
+        "qualityScore": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "source": { "type": "string", "enum": ["manual", "import"] },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "studentId", "studentName", "activityName", "date", "participationStatus", "frequency", "qualityScore", "notes", "source", "importBatchId", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "GradebookWeightConfig": {
+      "title": "GradebookWeightConfig",
+      "description": "Konfigurasi bobot komponen nilai rapor PAI (preset awal 70/10/5/10/5) dan kebijakan normalisasi per tahun ajaran, semester, atau kelas.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "presetLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "academicWeight": { "type": "integer" },
+        "attitudeWeight": { "type": "integer" },
+        "disciplineWeight": { "type": "integer" },
+        "tahfidzWeight": { "type": "integer" },
+        "habituationWeight": { "type": "integer" },
+        "tahfidzQualityShare": { "type": "integer" },
+        "attitudeSpiritualShare": { "type": "integer" },
+        "normalizationPolicy": { "type": "string", "enum": ["renormalize_available", "require_complete"] },
+        "roundingMode": { "type": "string", "enum": ["nearest_int", "one_decimal"] },
+        "kktpThreshold": { "type": "integer" },
+        "changeReason": { "type": "string", "maxLength": 300 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "presetLabel", "academicWeight", "attitudeWeight", "disciplineWeight", "tahfidzWeight", "habituationWeight", "tahfidzQualityShare", "attitudeSpiritualShare", "normalizationPolicy", "roundingMode", "kktpThreshold", "changeReason", "version", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "GradebookExemption": {
+      "title": "GradebookExemption",
+      "description": "Pengecualian komponen nilai yang disetujui guru agar data yang sah tidak tersedia tidak dianggap nol.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "component": { "type": "string", "enum": ["academic", "attitude", "discipline", "tahfidz", "habituation"] },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "approvedByName": { "type": "string", "maxLength": 120 },
+        "approvedAtIso": { "type": "string", "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "studentId", "studentName", "component", "reason", "status", "approvedBy", "approvedByName", "approvedAtIso", "isActive", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "GradebookFinalReport": {
+      "title": "GradebookFinalReport",
+      "description": "Snapshot nilai akhir rapor PAI dan deskripsi rinci yang telah disetujui guru sebelum finalisasi.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "nis": { "type": "string", "maxLength": 40 },
+        "nisn": { "type": "string", "maxLength": 40 },
+        "configVersion": { "type": "integer" },
+        "weightSummary": { "type": "string", "maxLength": 160 },
+        "effectiveWeightsSummary": { "type": "string", "maxLength": 200 },
+        "academicScore": { "type": "number" },
+        "attitudeScore": { "type": "number" },
+        "disciplineScore": { "type": "number" },
+        "tahfidzScore": { "type": "number" },
+        "habituationScore": { "type": "number" },
+        "finalScoreRaw": { "type": "number" },
+        "finalScore": { "type": "number" },
+        "predicateCode": { "type": "string", "enum": ["A", "B", "C", "D", "-"] },
+        "predicateLabel": { "type": "string", "maxLength": 40 },
+        "exemptComponents": { "type": "array" },
+        "missingComponents": { "type": "array" },
+        "descriptionDraft": { "type": "string", "maxLength": 2000 },
+        "descriptionApproved": { "type": "string", "maxLength": 2000 },
+        "teacherNote": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["draft", "approved", "finalized"] },
+        "teacherApprovedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "teacherApprovedByName": { "type": "string", "maxLength": 120 },
+        "teacherApprovedAtIso": { "type": "string", "maxLength": 40 },
+        "finalizedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "finalizedByName": { "type": "string", "maxLength": 120 },
+        "finalizedAtIso": { "type": "string", "maxLength": 40 },
+        "reopenReason": { "type": "string", "maxLength": 300 },
+        "revisionNumber": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "grade", "studentId", "studentName", "nis", "nisn", "configVersion", "weightSummary", "effectiveWeightsSummary", "academicScore", "attitudeScore", "disciplineScore", "tahfidzScore", "habituationScore", "finalScoreRaw", "finalScore", "predicateCode", "predicateLabel", "exemptComponents", "missingComponents", "descriptionDraft", "descriptionApproved", "teacherNote", "status", "teacherApprovedBy", "teacherApprovedByName", "teacherApprovedAtIso", "finalizedBy", "finalizedByName", "finalizedAtIso", "reopenReason", "revisionNumber", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "GradebookChangeLog": {
+      "title": "GradebookChangeLog",
+      "description": "Riwayat perubahan permanen (append-only) untuk bobot nilai rapor, pengecualian komponen, dan finalisasi rapor.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "entityType": { "type": "string", "enum": ["weight_config", "exemption", "final_report"] },
+        "entityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "guru"] },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "previousValue": { "type": "string", "maxLength": 400 },
+        "newValue": { "type": "string", "maxLength": 400 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "entityType", "entityId", "action", "actorUid", "actorName", "actorRole", "summary", "previousValue", "newValue", "reason", "createdAt"]
+    },
+    "MutabaahIndicator": {
+      "title": "MutabaahIndicator",
+      "description": "Indikator pembiasaan Mutaba'ah Digital per Fase A/B/C yang dapat dikelola guru dan admin.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "category": { "type": "string", "enum": ["ibadah", "alquran", "doa_zikir", "akhlak", "sosial", "lingkungan", "kepemimpinan"] },
+        "label": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 350 },
+        "defaultLocation": { "type": "string", "enum": ["keduanya", "sekolah", "rumah"] },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "phase", "category", "label", "description", "defaultLocation", "isDefault", "isActive", "orderIndex", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "MutabaahRecord": {
+      "title": "MutabaahRecord",
+      "description": "Catatan pemantauan harian pembiasaan Mutaba'ah Digital (M / B / BELUM) tanpa konversi nilai akademik.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "indicatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "indicatorLabel": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "indicatorCategory": { "type": "string", "enum": ["ibadah", "alquran", "doa_zikir", "akhlak", "sosial", "lingkungan", "kepemimpinan"] },
+        "location": { "type": "string", "enum": ["sekolah", "rumah"] },
+        "achievementCode": { "type": "string", "enum": ["M", "B", "BELUM"] },
+        "observationSource": { "type": "string", "enum": ["guru_pai", "wali_kelas", "wali_murid", "KARTU_CETAK", "PORTAL_ORANG_TUA"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "recordedByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "revisionCount": { "type": "integer" },
+        "lastChangeReason": { "type": "string", "maxLength": 250 },
+        "isDeleted": { "type": "boolean" },
+        "deletedAtIso": { "type": "string", "maxLength": 40 },
+        "deletedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "deletedByName": { "type": "string", "maxLength": 120 },
+        "deleteReason": { "type": "string", "maxLength": 250 },
+        "replacedByRecordId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "grade", "phase", "studentId", "studentName", "date", "indicatorId", "indicatorLabel", "indicatorCategory", "location", "achievementCode", "observationSource", "notes", "recordedByName", "revisionCount", "lastChangeReason", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "MutabaahChangeLog": {
+      "title": "MutabaahChangeLog",
+      "description": "Riwayat perubahan permanen (append-only) untuk pencatatan, koreksi, pemindahan kunci, dan penghapusan lunak Mutaba'ah Digital.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "recordId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "indicatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "indicatorLabel": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "action": { "type": "string", "enum": ["create", "edit", "move_correct", "soft_delete", "restore"] },
+        "previousValue": { "type": "string", "maxLength": 500 },
+        "newValue": { "type": "string", "maxLength": 500 },
+        "reason": { "type": "string", "maxLength": 250 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "guru"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "recordId", "studentId", "studentName", "classId", "indicatorId", "indicatorLabel", "date", "action", "previousValue", "newValue", "reason", "actorUid", "actorName", "actorRole", "createdAt"]
+    },
+    "MutabaahHomeReport": {
+      "title": "MutabaahHomeReport",
+      "description": "Laporan mingguan monitoring rumah (KARTU_CETAK atau PORTAL_ORANG_TUA) per peserta didik dan pekan dengan status pemeriksaan, verifikasi, dan penguncian.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "weekStart": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "weekEnd": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "channel": { "type": "string", "enum": ["KARTU_CETAK", "PORTAL_ORANG_TUA"] },
+        "status": { "type": "string", "enum": ["draft", "masuk", "perlu_klarifikasi", "terverifikasi"] },
+        "receivedDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "cardReference": { "type": "string", "maxLength": 80 },
+        "summaryNotes": { "type": "string", "maxLength": 500 },
+        "clarificationNote": { "type": "string", "maxLength": 400 },
+        "submittedAtIso": { "type": "string", "maxLength": 40 },
+        "inputByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inputByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "verifiedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedAtIso": { "type": "string", "maxLength": 40 },
+        "isLocked": { "type": "boolean" },
+        "familyAccountId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "familyCode": { "type": "string", "maxLength": 30, "pattern": "^[A-Z0-9_\\-]*$" },
+        "recordCount": { "type": "integer" },
+        "mCount": { "type": "integer" },
+        "bCount": { "type": "integer" },
+        "belumCount": { "type": "integer" },
+        "emptyCount": { "type": "integer" },
+        "revisionCount": { "type": "integer" },
+        "lastChangeReason": { "type": "string", "maxLength": 250 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "grade", "phase", "studentId", "studentName", "weekStart", "weekEnd", "channel", "status", "receivedDate", "cardReference", "summaryNotes", "clarificationNote", "submittedAtIso", "inputByUid", "inputByName", "verifiedByUid", "verifiedByName", "verifiedAtIso", "isLocked", "recordCount", "mCount", "bCount", "belumCount", "emptyCount", "revisionCount", "lastChangeReason", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "FamilyAccount": {
+      "title": "FamilyAccount",
+      "description": "Akun keluarga multi-anak yang dikelola Admin. Tidak pernah menyimpan PIN polos atau hash PIN sisi klien.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyCode": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[A-Z0-9][A-Z0-9_\\-]{2,29}$" },
+        "guardianName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 30 },
+        "linkedStudentIds": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 128 } },
+        "linkedAuthUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "linkedGoogleEmail": { "type": "string", "maxLength": 200 },
+        "pinStatus": { "type": "string", "enum": ["not_configured_no_backend", "reset_requested", "active_server"] },
+        "pinResetRequestedAtIso": { "type": "string", "maxLength": 40 },
+        "pinResetRequestedByName": { "type": "string", "maxLength": 120 },
+        "isActive": { "type": "boolean" },
+        "deactivatedAtIso": { "type": "string", "maxLength": 40 },
+        "deactivatedReason": { "type": "string", "maxLength": 250 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "familyCode", "guardianName", "contactPhone", "linkedStudentIds", "linkedAuthUid", "pinStatus", "pinResetRequestedAtIso", "pinResetRequestedByName", "isActive", "deactivatedAtIso", "deactivatedReason", "notes", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "FamilyLink": {
+      "title": "FamilyLink",
+      "description": "Relasi eksplisit antara peserta didik dan akun keluarga (mendukung penautan, pelepasan lunak, dan pemindahan wali dengan alasan).",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyCode": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[A-Z0-9][A-Z0-9_\\-]{2,29}$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "relationshipLabel": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "linkedAtIso": { "type": "string", "maxLength": 40 },
+        "unlinkedAtIso": { "type": "string", "maxLength": 40 },
+        "movedFromFamilyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "movedToFamilyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "reason": { "type": "string", "maxLength": 250 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "familyId", "familyCode", "studentId", "studentName", "classId", "className", "grade", "phase", "relationshipLabel", "isActive", "linkedAtIso", "unlinkedAtIso", "movedFromFamilyId", "movedToFamilyId", "reason", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "FamilyLinkLog": {
+      "title": "FamilyLinkLog",
+      "description": "Audit log append-only untuk seluruh perubahan akun keluarga, relasi anak, pemindahan wali, penonaktifan, dan permintaan reset PIN.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyCode": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[A-Z0-9][A-Z0-9_\\-]{2,29}$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "action": { "type": "string", "enum": ["create_account", "update_account", "link_child", "unlink_child", "transfer_child", "deactivate_account", "reactivate_account", "request_pin_reset"] },
+        "previousValue": { "type": "string", "maxLength": 400 },
+        "newValue": { "type": "string", "maxLength": 400 },
+        "reason": { "type": "string", "maxLength": 250 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "guru"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "familyId", "familyCode", "studentId", "studentName", "action", "previousValue", "newValue", "reason", "actorUid", "actorName", "actorRole", "createdAt"]
+    },
+    "MutabaahReflection": {
+      "title": "MutabaahReflection",
+      "description": "Refleksi mingguan peserta didik sesuai Fase A/B/C dengan respon guru dan status verifikasi.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "weekStart": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "weekEnd": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "goodHabit": { "type": "string", "maxLength": 500 },
+        "needsImprovement": { "type": "string", "maxLength": 500 },
+        "nextWeekStep": { "type": "string", "maxLength": 500 },
+        "source": { "type": "string", "enum": ["guru_pai", "wali_kelas", "KARTU_CETAK", "siswa_pendampingan"] },
+        "status": { "type": "string", "enum": ["draft", "terkirim", "diperiksa"] },
+        "teacherNote": { "type": "string", "maxLength": 500 },
+        "verifiedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedAtIso": { "type": "string", "maxLength": 40 },
+        "revisionCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "grade", "phase", "studentId", "studentName", "weekStart", "weekEnd", "date", "goodHabit", "needsImprovement", "nextWeekStep", "source", "status", "teacherNote", "verifiedByUid", "verifiedByName", "verifiedAtIso", "revisionCount", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "MutabaahSklAssessment": {
+      "title": "MutabaahSklAssessment",
+      "description": "Penetapan capaian SKL PAI (SB/C/B/BM) oleh guru berdasarkan bukti kualitatif tanpa konversi angka otomatis.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "recommendedCategory": { "type": "string", "enum": ["SB", "C", "B", "BM", "belum_memadai"] },
+        "recommendationReason": { "type": "string", "maxLength": 600 },
+        "finalCategory": { "type": "string", "enum": ["SB", "C", "B", "BM"] },
+        "teacherRationale": { "type": "string", "minLength": 5, "maxLength": 800 },
+        "evidenceSummary": { "type": "string", "maxLength": 600 },
+        "monitoredCount": { "type": "integer" },
+        "unmonitoredCount": { "type": "integer" },
+        "homeMonitoredCount": { "type": "integer" },
+        "schoolMonitoredCount": { "type": "integer" },
+        "reflectionCount": { "type": "integer" },
+        "verifiedReportCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "ditetapkan", "dikunci"] },
+        "decidedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "decidedByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "decidedAtIso": { "type": "string", "maxLength": 40 },
+        "revisionCount": { "type": "integer" },
+        "lastChangeReason": { "type": "string", "maxLength": 250 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "grade", "phase", "studentId", "studentName", "recommendedCategory", "recommendationReason", "finalCategory", "teacherRationale", "evidenceSummary", "monitoredCount", "unmonitoredCount", "homeMonitoredCount", "schoolMonitoredCount", "reflectionCount", "verifiedReportCount", "status", "decidedByUid", "decidedByName", "decidedAtIso", "revisionCount", "lastChangeReason", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "MutabaahFollowUp": {
+      "title": "MutabaahFollowUp",
+      "description": "Catatan pembinaan dan rencana tindak lanjut perkembangan Mutaba'ah dengan bahasa suportif.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "indicatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "indicatorLabel": { "type": "string", "maxLength": 120 },
+        "needType": { "type": "string", "enum": ["pertahankan", "penguatan", "pendampingan_intensif", "komunikasi_orang_tua", "pengamatan_tambahan"] },
+        "finding": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "coachingPlan": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "involvedParties": { "type": "string", "maxLength": 200 },
+        "targetDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "evaluationDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "outcome": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["direncanakan", "berjalan", "dievaluasi", "selesai"] },
+        "creatorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "revisionCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "grade", "phase", "studentId", "studentName", "indicatorId", "indicatorLabel", "needType", "finding", "coachingPlan", "involvedParties", "targetDate", "evaluationDate", "outcome", "status", "creatorName", "revisionCount", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "MutabaahPortfolioItem": {
+      "title": "MutabaahPortfolioItem",
+      "description": "Item bukti pendukung portofolio perkembangan Mutaba'ah lintas kelas dan tahun ajaran (tanpa menghapus riwayat saat naik kelas).",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "grade": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["A", "B", "C"] },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "indicatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "indicatorLabel": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "evidenceType": { "type": "string", "enum": ["rekap_mingguan", "rekap_bulanan", "rekap_semester", "rekap_tahunan", "refleksi", "catatan_orang_tua", "pengamatan_guru", "verifikasi", "pembinaan", "bukti_pendukung", "capaian_skl", "tindak_lanjut"] },
+        "source": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 800 },
+        "evidenceUrl": { "type": "string", "maxLength": 500 },
+        "creatorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "verificationStatus": { "type": "string", "enum": ["belum_diperiksa", "diperiksa", "terverifikasi"] },
+        "verifiedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedAtIso": { "type": "string", "maxLength": 40 },
+        "isArchived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["schoolId", "academicYearId", "semester", "classId", "className", "grade", "phase", "studentId", "studentName", "indicatorId", "indicatorLabel", "date", "evidenceType", "source", "title", "summary", "evidenceUrl", "creatorName", "verificationStatus", "verifiedByUid", "verifiedByName", "verifiedAtIso", "isArchived", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna dan hak akses (role & isActive) untuk guru PAI dan admin."
+    },
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/School" },
+      "description": "Identitas sekolah utama (SDN 3 Genteng Wetan)."
+    },
+    "/schools/{schoolId}/academicYears/{academicYearId}": {
+      "schema": { "$ref": "#/entities/AcademicYear" },
+      "description": "Daftar tahun ajaran, semester aktif, kurikulum, dan riwayat arsip."
+    },
+    "/schools/{schoolId}/adminTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/AdminTask" },
+      "description": "Daftar pengingat tugas administrasi guru pada tahun ajaran terkait."
+    },
+    "/schools/{schoolId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Jejak audit append-only untuk perubahan data penting sekolah."
+    },
+    "/schools/{schoolId}/classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassRoom" },
+      "description": "Master rombongan belajar kelas I–VI."
+    },
+    "/schools/{schoolId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Biodata induk peserta didik."
+    },
+    "/schools/{schoolId}/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Riwayat penempatan kelas dan kenaikan kelas per tahun ajaran."
+    },
+    "/schools/{schoolId}/curriculumItems/{itemId}": {
+      "schema": { "$ref": "#/entities/CurriculumItem" },
+      "description": "CP dan elemen PAI resmi per tahun ajaran dan fase."
+    },
+    "/schools/{schoolId}/learningObjectives/{tpId}": {
+      "schema": { "$ref": "#/entities/LearningObjective" },
+      "description": "TP dan urutan ATP terkait CP."
+    },
+    "/schools/{schoolId}/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/Material" },
+      "description": "Materi pembelajaran terkait TP."
+    },
+    "/schools/{schoolId}/learningPlans/{planId}": {
+      "schema": { "$ref": "#/entities/LearningPlan" },
+      "description": "Program Tahunan (Prota) dan Program Semester (Prosem)."
+    },
+    "/schools/{schoolId}/academicEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AcademicEvent" },
+      "description": "Kalender akademik sekolah per tahun ajaran dan semester."
+    },
+    "/schools/{schoolId}/teachingSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/TeachingSchedule" },
+      "description": "Jadwal mengajar PAI kelas I–VI dan alokasi JP mingguan."
+    },
+    "/schools/{schoolId}/lessonModules/{moduleId}": {
+      "schema": { "$ref": "#/entities/LessonModule" },
+      "description": "Modul ajar PAI lengkap dengan Pembelajaran Mendalam dan Kurikulum Berbasis Cinta."
+    },
+    "/schools/{schoolId}/teachingJournals/{journalId}": {
+      "schema": { "$ref": "#/entities/TeachingJournal" },
+      "description": "Jurnal mengajar harian dan rekap kehadiran per kelas."
+    },
+    "/schools/{schoolId}/questionBank/{questionId}": {
+      "schema": { "$ref": "#/entities/QuestionBankItem" },
+      "description": "Bank soal dan kisi-kisi PAI terhubung ke TP."
+    },
+    "/schools/{schoolId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Asesmen, rubrik, dan konfigurasi KKTP."
+    },
+    "/schools/{schoolId}/scores/{scoreId}": {
+      "schema": { "$ref": "#/entities/Score" },
+      "description": "Nilai peserta didik beserta status ketuntasan, remedial, dan pengayaan."
+    },
+    "/schools/{schoolId}/scoreHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/ScoreHistory" },
+      "description": "Riwayat perubahan nilai bersifat append-only."
+    },
+    "/schools/{schoolId}/tahfidzTargets/{targetId}": {
+      "schema": { "$ref": "#/entities/TahfidzTarget" },
+      "description": "Target hafalan Al-Qur'an per kelas atau peserta didik."
+    },
+    "/schools/{schoolId}/tahfidzRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/TahfidzRecord" },
+      "description": "Catatan setoran hafalan baru dan murajaah dengan rubrik 5 aspek."
+    },
+    "/schools/{schoolId}/documentArchives/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentArchive" },
+      "description": "Arsip dokumen dan perangkat administrasi guru PAI per tahun ajaran."
+    },
+    "/schools/{schoolId}/attendanceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AttendanceSession" },
+      "description": "Sesi absensi harian peserta didik per kelas, tanggal, dan tahun ajaran."
+    },
+    "/schools/{schoolId}/attitudeIndicators/{indicatorId}": {
+      "schema": { "$ref": "#/entities/AttitudeIndicator" },
+      "description": "Indikator observasi sikap spiritual (KI-1) dan sosial (KI-2) yang dapat disesuaikan guru."
+    },
+    "/schools/{schoolId}/attitudeObservations/{observationId}": {
+      "schema": { "$ref": "#/entities/AttitudeObservation" },
+      "description": "Jurnal observasi sikap faktual peserta didik dengan skor 1-4 atau BTD."
+    },
+    "/schools/{schoolId}/attitudeAssessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AttitudeAssessment" },
+      "description": "Pengaturan periode dan penguncian rekap penilaian sikap per kelas dan semester."
+    },
+    "/schools/{schoolId}/attitudeDescriptions/{descriptionId}": {
+      "schema": { "$ref": "#/entities/AttitudeDescription" },
+      "description": "Deskripsi perkembangan sikap spiritual dan sosial per peserta didik."
+    },
+    "/schools/{schoolId}/gradeImportBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/GradeImportBatch" },
+      "description": "Riwayat batch impor nilai Excel/CSV beserta ringkasan validasi dan status."
+    },
+    "/schools/{schoolId}/gradeImportErrors/{errorId}": {
+      "schema": { "$ref": "#/entities/GradeImportError" },
+      "description": "Log kesalahan, duplikasi, dan peringatan per baris pada setiap batch impor (append-only)."
+    },
+    "/schools/{schoolId}/disciplineRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/DisciplineRecord" },
+      "description": "Catatan kedisiplinan dan pelengkap kehadiran peserta didik."
+    },
+    "/schools/{schoolId}/habituationRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/HabituationRecord" },
+      "description": "Catatan partisipasi kegiatan pembiasaan keagamaan peserta didik."
+    },
+    "/schools/{schoolId}/gradebookWeightConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/GradebookWeightConfig" },
+      "description": "Konfigurasi bobot komponen nilai rapor PAI dan kebijakan normalisasi."
+    },
+    "/schools/{schoolId}/gradebookExemptions/{exemptionId}": {
+      "schema": { "$ref": "#/entities/GradebookExemption" },
+      "description": "Pengecualian komponen nilai yang disetujui guru untuk siswa tertentu."
+    },
+    "/schools/{schoolId}/gradebookFinalReports/{reportId}": {
+      "schema": { "$ref": "#/entities/GradebookFinalReport" },
+      "description": "Snapshot nilai akhir rapor PAI dan deskripsi rinci hasil persetujuan guru."
+    },
+    "/schools/{schoolId}/gradebookChangeLogs/{logId}": {
+      "schema": { "$ref": "#/entities/GradebookChangeLog" },
+      "description": "Riwayat perubahan append-only untuk bobot, pengecualian, dan finalisasi rapor."
+    },
+    "/schools/{schoolId}/mutabaahIndicators/{indicatorId}": {
+      "schema": { "$ref": "#/entities/MutabaahIndicator" },
+      "description": "Indikator pembiasaan Mutaba'ah Digital per Fase A/B/C yang dikelola sekolah."
+    },
+    "/schools/{schoolId}/mutabaahRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/MutabaahRecord" },
+      "description": "Catatan harian pemantauan pembiasaan Mutaba'ah Digital (M/B/BELUM) per peserta didik."
+    },
+    "/schools/{schoolId}/mutabaahChangeLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MutabaahChangeLog" },
+      "description": "Riwayat perubahan append-only untuk koreksi, pemindahan kunci, dan soft delete catatan Mutaba'ah."
+    },
+    "/schools/{schoolId}/mutabaahHomeReports/{reportId}": {
+      "schema": { "$ref": "#/entities/MutabaahHomeReport" },
+      "description": "Laporan mingguan monitoring rumah (KARTU_CETAK / PORTAL_ORANG_TUA) per siswa dan pekan dengan alur verifikasi dan penguncian."
+    },
+    "/schools/{schoolId}/familyAccounts/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyAccount" },
+      "description": "Akun keluarga multi-anak yang dikelola Admin (tanpa menyimpan PIN polos atau hash PIN sisi klien)."
+    },
+    "/schools/{schoolId}/familyLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/FamilyLink" },
+      "description": "Hubungan eksplisit peserta didik dengan akun keluarga beserta riwayat pelepasan dan pemindahan."
+    },
+    "/schools/{schoolId}/familyLinkLogs/{logId}": {
+      "schema": { "$ref": "#/entities/FamilyLinkLog" },
+      "description": "Log audit append-only untuk seluruh perubahan akun keluarga dan hubungan anak."
+    },
+    "/schools/{schoolId}/mutabaahReflections/{reflectionId}": {
+      "schema": { "$ref": "#/entities/MutabaahReflection" },
+      "description": "Refleksi mingguan peserta didik sesuai Fase A/B/C."
+    },
+    "/schools/{schoolId}/mutabaahSklAssessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/MutabaahSklAssessment" },
+      "description": "Penetapan capaian SKL PAI (SB/C/B/BM) oleh guru berdasarkan pertimbangan profesional."
+    },
+    "/schools/{schoolId}/mutabaahFollowUps/{followUpId}": {
+      "schema": { "$ref": "#/entities/MutabaahFollowUp" },
+      "description": "Catatan pembinaan dan rencana tindak lanjut perkembangan Mutaba'ah."
+    },
+    "/schools/{schoolId}/mutabaahPortfolioItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MutabaahPortfolioItem" },
+      "description": "Bukti pendukung portofolio perkembangan peserta didik lintas kelas dan tahun ajaran."
+    },
+    "/schools/{schoolId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/IntegratedReport" },
+      "description": "Rapor terpadu PAI (Akademik & Mutaba'ah terpisah) dengan alur pemeriksaan, persetujuan, penerbitan, dan akses baca terbatas orang tua."
+    },
+    "/schools/{schoolId}/reportVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/ReportVersion" },
+      "description": "Snapshot versi append-only untuk setiap penyimpanan dan revisi rapor."
+    },
+    "/schools/{schoolId}/reportApprovals/{approvalId}": {
+      "schema": { "$ref": "#/entities/ReportApproval" },
+      "description": "Jejak audit append-only untuk persetujuan, pembatalan, penerbitan, dan revisi rapor."
+    },
+    "/schools/{schoolId}/parentBindings/{uid}": {
+      "description": "Pointer terverifikasi diri dari UID Google orang tua ke ID akun keluarga aktif untuk validasi Security Rules baca-saja Tahfidz."
+    },
+    "/schools/{schoolId}/tahfidzPrograms/{programId}": {
+      "description": "Konfigurasi program Tahfidz fleksibel (Juz 30 -> Juz 29 -> Juz 1 -> pengembangan) yang merujuk master 114 surah tanpa duplikasi."
+    },
+    "/schools/{schoolId}/tahfidzTargets/{targetId}/history/{historyId}": {
+      "description": "Riwayat perubahan append-only untuk setiap pembuatan, pengeditan, penonaktifan, publikasi, dan penetapan Hafalan Berikutnya."
+    },
+    "/schools/{schoolId}/tahfidzStageVerifications/{verificationId}": {
+      "description": "Formulir dan status verifikasi resmi Guru PAI untuk penyelesaian tahap Juz 30, Juz 29, dan program lanjutan."
+    },
+    "/schools/{schoolId}/tahfidzPracticeNotes/{noteId}": {
+      "description": "Informasi kesiapan latihan rumah dari orang tua (sedang dipelajari / siap disetorkan) tanpa mengubah data penilaian resmi guru."
+    }
+  }
+}
