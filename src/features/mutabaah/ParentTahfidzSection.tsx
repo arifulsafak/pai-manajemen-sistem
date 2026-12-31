@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BookMarked,
@@ -12,14 +12,18 @@ import {
   MessageSquareText,
   RefreshCw,
   Repeat,
-  Star,
   Target,
 } from 'lucide-react';
 import { EmptyState, ErrorState, LoadingState } from '../../components/StateViews';
 import {
-  loadParentChildTahfidzData,
-  saveParentTahfidzPracticeNote,
-} from '../../repositories/parentPortalRepository';
+  SectionTabs,
+  StatCard,
+  StatusLabel,
+  SurfaceCard,
+  type SectionTabItem,
+  type StatusTone,
+} from '../../components/ui';
+import { loadParentChildTahfidzData } from '../../repositories/parentPortalRepository';
 import {
   PARENT_TAHFIDZ_STATUS_META,
   buildParentTahfidzSummary,
@@ -29,8 +33,6 @@ import {
 } from '../../utils/parentTahfidzUtils';
 import {
   TAHFIDZ_STAGE_STATUS_META,
-  TAHFIDZ_TARGET_KIND_LABELS,
-  TAHFIDZ_TARGET_STATUS_META,
   computeStudentProgramStages,
   getDefaultTahfidzPrograms,
   resolveStudentTargets,
@@ -38,13 +40,17 @@ import {
 import { TAHFIDZ_PREDICATE_LABELS } from '../../utils/constants';
 import { formatIndonesianDate } from '../../utils/syncLogic';
 import { getFriendlyFirebaseError } from '../../services/errorHandler';
+import {
+  ParentNextMemorizationCard,
+  type ParentChildTahfidzSnapshot,
+} from './ParentNextMemorizationCard';
 import type {
   FamilyAccount,
   FamilyLink,
   TahfidzPracticeNote,
-  TahfidzPracticeStatus,
   TahfidzProgram,
   TahfidzRecord,
+  TahfidzStageStatus,
   TahfidzStageVerification,
   TahfidzTarget,
 } from '../../types';
@@ -56,9 +62,29 @@ interface ParentTahfidzSectionProps {
   selectedChild: FamilyLink;
   familyAccount: FamilyAccount;
   actorUid: string;
+  /** Optional preloaded snapshot from ParentPortalPage to prevent duplicate Firestore queries. */
+  sharedData?: ParentChildTahfidzSnapshot | null;
+  sharedLoading?: boolean;
+  sharedError?: string;
+  onRefreshShared?: () => void;
+  onPracticeNoteUpdated?: (saved: TahfidzPracticeNote) => void;
 }
 
 type TahfidzSubTab = 'ringkasan' | 'setoran' | 'murajaah' | 'catatan';
+
+const RECORD_STATUS_TONE: Record<ParentTahfidzDisplayStatus, StatusTone> = {
+  terverifikasi: 'success',
+  menunggu_pemeriksaan: 'info',
+  perlu_penguatan: 'warning',
+  perlu_setoran_ulang: 'danger',
+};
+
+const STAGE_STATUS_TONE: Record<TahfidzStageStatus, StatusTone> = {
+  sedang_menghafal: 'info',
+  menunggu_verifikasi: 'warning',
+  terverifikasi: 'success',
+  perlu_penguatan: 'danger',
+};
 
 export function ParentTahfidzSection({
   schoolId,
@@ -67,26 +93,35 @@ export function ParentTahfidzSection({
   selectedChild,
   familyAccount,
   actorUid,
+  sharedData,
+  sharedLoading,
+  sharedError,
+  onRefreshShared,
+  onPracticeNoteUpdated,
 }: ParentTahfidzSectionProps) {
+  const isControlled = sharedData !== undefined;
+
   const [subTab, setSubTab] = useState<TahfidzSubTab>('ringkasan');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [records, setRecords] = useState<TahfidzRecord[]>([]);
-  const [targets, setTargets] = useState<TahfidzTarget[]>([]);
-  const [programs, setPrograms] = useState<TahfidzProgram[]>(() => getDefaultTahfidzPrograms(schoolId));
-  const [stageVerifications, setStageVerifications] = useState<TahfidzStageVerification[]>([]);
-  const [practiceNotes, setPracticeNotes] = useState<TahfidzPracticeNote[]>([]);
-  const [savingPracticeId, setSavingPracticeId] = useState<string | null>(null);
-  const [practiceFeedback, setPracticeFeedback] = useState('');
+  const [localLoading, setLocalLoading] = useState(!isControlled);
+  const [localError, setLocalError] = useState('');
+  const [localRecords, setLocalRecords] = useState<TahfidzRecord[]>([]);
+  const [localTargets, setLocalTargets] = useState<TahfidzTarget[]>([]);
+  const [localPrograms, setLocalPrograms] = useState<TahfidzProgram[]>(() =>
+    getDefaultTahfidzPrograms(schoolId)
+  );
+  const [localStageVerifications, setLocalStageVerifications] = useState<
+    TahfidzStageVerification[]
+  >([]);
+  const [localPracticeNotes, setLocalPracticeNotes] = useState<TahfidzPracticeNote[]>([]);
 
   // Filters for Riwayat Setoran & Murajaah
   const [surahFilter, setSurahFilter] = useState<number | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<ParentTahfidzDisplayStatus | 'all'>('all');
   const [dateFilter, setDateFilter] = useState('');
 
-  async function fetchData() {
-    setLoading(true);
-    setError('');
+  const fetchLocalData = useCallback(async () => {
+    setLocalLoading(true);
+    setLocalError('');
     try {
       const res = await loadParentChildTahfidzData(
         schoolId,
@@ -95,53 +130,59 @@ export function ParentTahfidzSection({
         selectedChild.classId,
         familyAccount.id
       );
-      setRecords(res.records);
-      setTargets(res.targets);
-      setPrograms(res.programs);
-      setStageVerifications(res.stageVerifications);
-      setPracticeNotes(res.practiceNotes);
+      setLocalRecords(res.records);
+      setLocalTargets(res.targets);
+      setLocalPrograms(res.programs);
+      setLocalStageVerifications(res.stageVerifications);
+      setLocalPracticeNotes(res.practiceNotes);
     } catch (err) {
-      setError(getFriendlyFirebaseError(err));
+      setLocalError(getFriendlyFirebaseError(err));
     } finally {
-      setLoading(false);
+      setLocalLoading(false);
     }
-  }
+  }, [schoolId, academicYearId, selectedChild.studentId, selectedChild.classId, familyAccount.id]);
 
   useEffect(() => {
-    void fetchData();
     setSurahFilter('all');
     setStatusFilter('all');
     setDateFilter('');
-    setPracticeFeedback('');
-  }, [schoolId, academicYearId, selectedChild.studentId, selectedChild.classId, familyAccount.id]);
-
-  async function handleSavePractice(targetId: string, status: TahfidzPracticeStatus) {
-    setSavingPracticeId(targetId);
-    setPracticeFeedback('');
-    try {
-      const saved = await saveParentTahfidzPracticeNote({
-        schoolId,
-        academicYearId,
-        familyAccountId: familyAccount.id,
-        studentId: selectedChild.studentId,
-        targetId,
-        practiceStatus: status,
-        note: '',
-        actorUid,
-        actorName: familyAccount.guardianName || 'Orang Tua',
-      });
-      setPracticeNotes((prev) => [...prev.filter((n) => n.targetId !== targetId), saved]);
-      setPracticeFeedback(
-        status === 'siap_disetorkan'
-          ? 'Status latihan rumah "Siap Disetorkan" terkirim ke guru (bukan penilaian resmi).'
-          : 'Status latihan rumah diperbarui ke "Sedang Dipelajari".'
-      );
-    } catch (err) {
-      setPracticeFeedback(getFriendlyFirebaseError(err));
-    } finally {
-      setSavingPracticeId(null);
+    if (!isControlled) {
+      void fetchLocalData();
     }
-  }
+  }, [isControlled, fetchLocalData, selectedChild.studentId, academicYearId]);
+
+  const handleRefresh = () => {
+    if (isControlled && onRefreshShared) {
+      onRefreshShared();
+    } else {
+      void fetchLocalData();
+    }
+  };
+
+  const handlePracticeUpdated = (saved: TahfidzPracticeNote) => {
+    if (isControlled && onPracticeNoteUpdated) {
+      onPracticeNoteUpdated(saved);
+    } else {
+      setLocalPracticeNotes((prev) => [...prev.filter((n) => n.targetId !== saved.targetId), saved]);
+    }
+  };
+
+  const loading = isControlled ? Boolean(sharedLoading) : localLoading;
+  const error = isControlled ? sharedError || '' : localError;
+  const records = isControlled ? sharedData?.records || [] : localRecords;
+  const targets = isControlled ? sharedData?.targets || [] : localTargets;
+  const programs = isControlled
+    ? sharedData?.programs || getDefaultTahfidzPrograms(schoolId)
+    : localPrograms;
+  const stageVerifications = isControlled
+    ? sharedData?.stageVerifications || []
+    : localStageVerifications;
+  const practiceNotes = isControlled ? sharedData?.practiceNotes || [] : localPracticeNotes;
+
+  const activeSnapshot: ParentChildTahfidzSnapshot = useMemo(
+    () => ({ records, targets, programs, stageVerifications, practiceNotes }),
+    [records, targets, programs, stageVerifications, practiceNotes]
+  );
 
   const summary = useMemo(
     () =>
@@ -202,365 +243,370 @@ export function ParentTahfidzSection({
     [summary.annotatedRecords]
   );
 
+  const subTabItems: SectionTabItem<TahfidzSubTab>[] = [
+    { id: 'ringkasan', label: 'Ringkasan & Target' },
+    { id: 'setoran', label: 'Hafalan Baru', count: summary.newSetoranRecords.length },
+    { id: 'murajaah', label: 'Murajaah', count: summary.murajaahRecords.length },
+    { id: 'catatan', label: 'Catatan & Sertifikat', count: recordsWithNotes.length },
+  ];
+
   if (loading) {
-    return <LoadingState message={`Memuat perkembangan Tahfidz ${selectedChild.studentName}...`} />;
+    return (
+      <LoadingState
+        message={`Memuat perkembangan Tahfidz ${selectedChild.studentName}...`}
+      />
+    );
   }
 
   if (error) {
-    return <ErrorState message={error} onRetry={() => void fetchData()} />;
+    return <ErrorState message={error} onRetry={handleRefresh} />;
   }
 
   return (
     <div className="space-y-4">
-      {/* Warm header banner */}
-      <section className="rounded-2xl border border-toska-200 bg-[#fbf9f3] p-4 space-y-2">
+      {/* Calm section intro banner */}
+      <SurfaceCard variant="mint" padding="md" className="space-y-3">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <div className="rounded-xl bg-toska-600 p-2 text-white shrink-0">
+          <div className="flex items-start gap-3 min-w-0">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--fig-radius-md)] bg-brand-600 text-white shadow-[var(--fig-shadow-xs)]"
+            >
               <BookMarked className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-display text-sm sm:text-base font-bold text-ink">
                 Tahfidz &amp; Hafalan Al-Qur&apos;an · {selectedChild.studentName}
               </h2>
-              <p className="text-xs text-slate-600">
-                {selectedChild.className} · Tahun Ajaran {academicYearName} (akses baca saja)
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {selectedChild.className} · Fase {selectedChild.phase} · TA {academicYearName}{' '}
+                (akses baca saja)
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => void fetchData()}
+            onClick={handleRefresh}
             aria-label="Muat ulang data Tahfidz"
-            className="rounded-lg border border-toska-200 bg-white p-1.5 text-toska-700 hover:bg-toska-50"
+            className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-[var(--fig-radius-md)] border border-brand-200 bg-surface text-brand-700 hover:bg-brand-50 transition-colors focus-visible:outline-2 focus-visible:outline-brand-600"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Conceptual link with Mutaba'ah */}
-        <div className="flex items-start gap-2 rounded-xl border border-toska-200/70 bg-white/80 px-3 py-2 text-[11px] leading-relaxed text-slate-700">
-          <Info className="h-3.5 w-3.5 text-toska-700 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 rounded-[var(--fig-radius-md)] border border-brand-200/80 bg-surface/90 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+          <Info className="h-4 w-4 shrink-0 mt-0.5 text-brand-700" aria-hidden="true" />
           <p>
-            <strong>Mutaba&apos;ah</strong> mencatat pembiasaan membaca Al-Qur&apos;an di rumah, sedangkan{' '}
-            <strong>Tahfidz</strong> mencatat capaian hafalan &amp; kualitas setoran yang diuji guru. Keduanya dipisahkan agar aktivitas tidak dihitung ganda.
+            <strong className="text-ink">Mutaba&apos;ah</strong> mencatat pembiasaan membaca
+            Al-Qur&apos;an di rumah, sedangkan <strong className="text-ink">Tahfidz</strong>{' '}
+            mencatat hafalan &amp; kualitas setoran yang diuji guru. Setoran yang belum
+            diverifikasi tidak dihitung sebagai hafalan terverifikasi.
           </p>
         </div>
-      </section>
+      </SurfaceCard>
 
-      {/* Sub-navigation */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {(
-          [
-            { id: 'ringkasan', label: 'Ringkasan & Target' },
-            { id: 'setoran', label: `Riwayat Setoran (${summary.newSetoranRecords.length})` },
-            { id: 'murajaah', label: `Murajaah (${summary.murajaahRecords.length})` },
-            { id: 'catatan', label: 'Catatan & Sertifikat' },
-          ] as Array<{ id: TahfidzSubTab; label: string }>
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSubTab(t.id)}
-            className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-              subTab === t.id
-                ? 'border-toska-700 bg-toska-700 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Keyboard-accessible Sub-navigation */}
+      <SectionTabs
+        items={subTabItems}
+        activeId={subTab}
+        onChange={setSubTab}
+        ariaLabel="Sub-halaman Tahfidz & Hafalan"
+        className="w-full"
+      />
 
       {/* RINGKASAN & TARGET */}
       {subTab === 'ringkasan' && (
         <div className="space-y-4">
-          {/* Exceeding class target badge */}
-          {resolvedTargets.isExceedingClassTarget && (
-            <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-semibold text-teal-900">
-              <Star className="h-4 w-4 text-teal-700 shrink-0" />
-              <span>
-                Ananda telah melampaui target kelas dan sedang menjalankan target tambahan.
-              </span>
-            </div>
-          )}
+          {/* Reuse the exact consistent Hafalan Berikutnya card */}
+          <ParentNextMemorizationCard
+            schoolId={schoolId}
+            academicYearId={academicYearId}
+            familyAccount={familyAccount}
+            selectedChild={selectedChild}
+            actorUid={actorUid}
+            sharedData={activeSnapshot}
+            onPracticeNoteUpdated={handlePracticeUpdated}
+            hideViewAll
+          />
 
-          {/* HAFALAN BERIKUTNYA card inside Tahfidz tab */}
-          {resolvedTargets.nextMemorizationCard && (
-            <section className="rounded-2xl border-2 border-toska-300 bg-[#fbf9f3] p-4 space-y-2.5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
+          {/* Separated Progress: Target Kelas vs Program / Juz */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <SurfaceCard padding="md" className="space-y-3">
+              <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-toska-800">
-                    Hafalan Berikutnya
+                  <p className="text-xs font-medium text-ink-muted">
+                    Progres Target Kelas
                   </p>
-                  <p className="text-base font-bold text-slate-900">
-                    Q.S. {resolvedTargets.nextMemorizationCard.surahLabel} (
-                    {resolvedTargets.nextMemorizationCard.target.surahNumber}) ·{' '}
-                    {resolvedTargets.nextMemorizationCard.rangeLabel}
-                  </p>
-                  <p className="text-[11px] text-slate-600">
-                    {resolvedTargets.nextMemorizationCard.target.scope === 'student'
-                      ? 'Target Individual'
-                      : 'Target Kelas'}{' '}
-                    · {TAHFIDZ_TARGET_KIND_LABELS[resolvedTargets.nextMemorizationCard.kind]} ·{' '}
-                    {resolvedTargets.nextMemorizationCard.totalVerses} ayat
-                    {resolvedTargets.nextMemorizationCard.target.dueDate
-                      ? ` · Setor ${formatIndonesianDate(resolvedTargets.nextMemorizationCard.target.dueDate)}`
-                      : ''}
+                  <p className="mt-1 font-display text-2xl font-bold font-mono tabular-nums text-ink">
+                    {resolvedTargets.hasClassTargets
+                      ? `${resolvedTargets.classTargetPct}%`
+                      : 'Belum ada'}
                   </p>
                 </div>
                 <span
-                  className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
-                    TAHFIDZ_TARGET_STATUS_META[resolvedTargets.nextMemorizationCard.derivedStatus]
-                      .badgeClass
-                  }`}
+                  aria-hidden="true"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--fig-radius-sm)] bg-brand-100 text-brand-700"
                 >
-                  {
-                    TAHFIDZ_TARGET_STATUS_META[resolvedTargets.nextMemorizationCard.derivedStatus]
-                      .label
-                  }
+                  <CheckCircle2 className="h-4 w-4" />
                 </span>
               </div>
-              {resolvedTargets.nextMemorizationCard.target.guidance && (
-                <p className="rounded-lg border border-toska-100 bg-white px-3 py-2 text-xs text-slate-700">
-                  <strong>Petunjuk menghafal:</strong>{' '}
-                  {resolvedTargets.nextMemorizationCard.target.guidance}
-                </p>
-              )}
-              {resolvedTargets.nextMemorizationCard.derivedStatus !== 'terverifikasi' && (
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={savingPracticeId === resolvedTargets.nextMemorizationCard.target.id}
-                    onClick={() =>
-                      void handleSavePractice(
-                        resolvedTargets.nextMemorizationCard!.target.id,
-                        'sedang_dipelajari'
-                      )
-                    }
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                      resolvedTargets.nextMemorizationCard.practiceNote?.practiceStatus ===
-                      'sedang_dipelajari'
-                        ? 'border-sky-600 bg-sky-50 text-sky-900'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    Sedang Dipelajari
-                  </button>
-                  <button
-                    type="button"
-                    disabled={savingPracticeId === resolvedTargets.nextMemorizationCard.target.id}
-                    onClick={() =>
-                      void handleSavePractice(
-                        resolvedTargets.nextMemorizationCard!.target.id,
-                        'siap_disetorkan'
-                      )
-                    }
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                      resolvedTargets.nextMemorizationCard.practiceNote?.practiceStatus ===
-                      'siap_disetorkan'
-                        ? 'border-toska-700 bg-toska-700 text-white'
-                        : 'border-toska-300 bg-toska-50 text-toska-800'
-                    }`}
-                  >
-                    Siap Disetorkan (Info Rumah)
-                  </button>
-                </div>
-              )}
-              {practiceFeedback && (
-                <p className="text-[11px] font-medium text-toska-800">{practiceFeedback}</p>
-              )}
-            </section>
-          )}
-
-          {/* Separated Progress: Target vs Program/Juz */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">A. Progres Target Kelas</p>
-                  <p className="text-lg font-bold text-slate-900">
-                    {resolvedTargets.hasClassTargets
-                      ? `${resolvedTargets.classTargetPct}%`
-                      : 'Belum ada target'}
-                  </p>
-                </div>
-                <CheckCircle2 className="h-5 w-5 text-toska-600 shrink-0" />
-              </div>
-              {resolvedTargets.hasClassTargets && (
+              {resolvedTargets.hasClassTargets ? (
                 <>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-toska-100">
-                    <div
-                      className="h-full rounded-full bg-toska-600"
-                      style={{ width: `${Math.min(100, resolvedTargets.classTargetPct)}%` }}
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-600">
-                    {resolvedTargets.classTargetCoveredVerses} / {resolvedTargets.classTargetTotalVerses} ayat unik terverifikasi
-                    {resolvedTargets.isClassTargetAchieved ? ' · Target kelas tercapai!' : ''}
+                  <svg
+                    viewBox="0 0 100 6"
+                    preserveAspectRatio="none"
+                    className="block h-2.5 w-full overflow-hidden rounded-full bg-brand-100"
+                    role="progressbar"
+                    aria-valuenow={Math.min(100, Math.max(0, resolvedTargets.classTargetPct))}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Progres target kelas"
+                  >
+                    {resolvedTargets.classTargetPct > 0 && (
+                      <rect
+                        x="0"
+                        y="0"
+                        width={Math.min(100, Math.max(0, resolvedTargets.classTargetPct))}
+                        height="6"
+                        rx="3"
+                        fill="#087F5B"
+                      />
+                    )}
+                  </svg>
+                  <p className="text-xs text-ink-muted tabular-nums">
+                    <strong className="text-ink">
+                      {resolvedTargets.classTargetCoveredVerses}
+                    </strong>{' '}
+                    / {resolvedTargets.classTargetTotalVerses} ayat unik terverifikasi
+                    {resolvedTargets.isClassTargetAchieved ? ' · Target kelas tercapai' : ''}
                   </p>
                 </>
+              ) : (
+                <p className="text-xs text-ink-muted">
+                  Guru PAI belum menetapkan target kelas pada tahun ajaran ini.
+                </p>
               )}
-            </div>
+            </SurfaceCard>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
-              <p className="text-xs font-semibold text-slate-500">B. Progres Program / Juz</p>
-              <div className="space-y-2">
+            <SurfaceCard padding="md" className="space-y-3">
+              <p className="text-xs font-medium text-ink-muted">Progres Program / Juz</p>
+              <div className="space-y-3">
                 {programStages.map((st) => {
                   const meta = TAHFIDZ_STAGE_STATUS_META[st.displayStatus];
+                  const pct = Math.min(100, Math.max(0, st.progress.pct));
                   return (
-                    <div key={st.program.id} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="inline-flex items-center gap-1 font-bold text-slate-800">
-                          {!st.isUnlocked && <Lock className="h-3 w-3 text-slate-400" />}
+                    <div key={st.program.id} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                          {!st.isUnlocked && (
+                            <Lock className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                          )}
                           {st.program.shortLabel}
                         </span>
-                        <span className="font-mono text-slate-600">
-                          {st.progress.verifiedVerses}/{st.progress.totalVerses} ({st.progress.pct}%)
+                        <span className="font-mono text-ink-muted tabular-nums">
+                          {st.progress.verifiedVerses}/{st.progress.totalVerses} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-emerald-600"
-                          style={{ width: `${Math.min(100, st.progress.pct)}%` }}
-                        />
-                      </div>
-                      <p className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}>
+                      <svg
+                        viewBox="0 0 100 6"
+                        preserveAspectRatio="none"
+                        className="block h-2 w-full overflow-hidden rounded-full bg-surface-muted"
+                        aria-hidden="true"
+                      >
+                        {pct > 0 && (
+                          <rect
+                            x="0"
+                            y="0"
+                            width={pct}
+                            height="6"
+                            rx="3"
+                            fill={st.isUnlocked ? '#087F5B' : '#94A3B8'}
+                          />
+                        )}
+                      </svg>
+                      <StatusLabel
+                        tone={st.isUnlocked ? STAGE_STATUS_TONE[st.displayStatus] : 'neutral'}
+                      >
                         {st.isUnlocked ? meta.label : 'Menunggu verifikasi tahap sebelumnya'}
-                      </p>
+                      </StatusLabel>
                     </div>
                   );
                 })}
               </div>
-            </div>
-          </section>
+            </SurfaceCard>
+          </div>
 
-          {/* 8 Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <MetricCard
-              icon={<BookOpenCheck className="h-4 w-4 text-toska-700" />}
-              label="Ayat Unik Terverifikasi"
-              value={String(summary.totalUniqueVerifiedVerses)}
+          {/* 8 Summary StatCards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <StatCard
+              compact
+              tone="brand"
+              icon={<BookOpenCheck className="h-4 w-4" />}
+              label="Ayat Terverifikasi"
+              value={summary.totalUniqueVerifiedVerses}
             />
-            <MetricCard
-              icon={<BookMarked className="h-4 w-4 text-emerald-700" />}
+            <StatCard
+              compact
+              tone="brand"
+              icon={<BookMarked className="h-4 w-4" />}
               label="Surah Terverifikasi"
-              value={String(summary.totalVerifiedSurahs)}
+              value={summary.totalVerifiedSurahs}
             />
-            <MetricCard
-              icon={<CalendarDays className="h-4 w-4 text-toska-700" />}
+            <StatCard
+              compact
+              tone="info"
+              icon={<CalendarDays className="h-4 w-4" />}
               label="Setoran Bulan Ini"
-              value={String(summary.currentMonthNewSetoranCount)}
+              value={summary.currentMonthNewSetoranCount}
             />
-            <MetricCard
-              icon={<Repeat className="h-4 w-4 text-teal-700" />}
+            <StatCard
+              compact
+              tone="default"
+              icon={<Repeat className="h-4 w-4" />}
               label="Kegiatan Murajaah"
-              value={String(summary.murajaahCount)}
+              value={summary.murajaahCount}
             />
-            <MetricCard
-              icon={<Clock className="h-4 w-4 text-slate-500" />}
+            <StatCard
+              compact
+              tone={summary.waitingReviewCount > 0 ? 'warning' : 'default'}
+              icon={<Clock className="h-4 w-4" />}
               label="Menunggu Pemeriksaan"
-              value={String(summary.waitingReviewCount)}
-              hint="Semua catatan telah diperiksa"
+              value={summary.waitingReviewCount}
+              hint={
+                summary.waitingReviewCount === 0
+                  ? 'Semua catatan telah diperiksa'
+                  : 'Belum dihitung terverifikasi'
+              }
             />
-            <MetricCard
-              icon={<HeartHandshake className="h-4 w-4 text-amber-700" />}
+            <StatCard
+              compact
+              tone={summary.needsStrengtheningCount > 0 ? 'warning' : 'default'}
+              icon={<HeartHandshake className="h-4 w-4" />}
               label="Perlu Penguatan"
-              value={String(summary.needsStrengtheningCount)}
+              value={summary.needsStrengtheningCount}
             />
-            <MetricCard
-              icon={<RefreshCw className="h-4 w-4 text-rose-600" />}
+            <StatCard
+              compact
+              tone={summary.needsRepeatCount > 0 ? 'danger' : 'default'}
+              icon={<RefreshCw className="h-4 w-4" />}
               label="Perlu Setoran Ulang"
-              value={String(summary.needsRepeatCount)}
+              value={summary.needsRepeatCount}
             />
-            <MetricCard
-              icon={<CalendarDays className="h-4 w-4 text-slate-600" />}
+            <StatCard
+              compact
+              tone="default"
+              icon={<CalendarDays className="h-4 w-4" />}
               label="Setoran Terakhir"
               value={summary.latestDate ? formatIndonesianDate(summary.latestDate) : 'Belum ada'}
-              compact
             />
           </div>
 
           {/* Verified surahs list */}
           {summary.verifiedSurahList.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Surah yang Memiliki Hafalan Terverifikasi
-              </h3>
-              <div className="flex flex-wrap gap-2">
+            <SurfaceCard
+              padding="md"
+              title="Surah dengan Hafalan Terverifikasi"
+              description="Daftar surah yang memiliki minimal satu ayat lulus dan terverifikasi guru."
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {summary.verifiedSurahList.map((s) => (
-                  <span
-                    key={s.surahNumber}
-                    className="rounded-lg border border-toska-200 bg-toska-50 px-2.5 py-1 text-xs font-semibold text-toska-900"
-                  >
-                    {s.surahNumber}. {s.nameLatin}
-                  </span>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Target list */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <Target className="h-4 w-4 text-toska-700" />
-              <h3 className="text-sm font-bold text-slate-900">
-                Target &amp; Rekomendasi Guru
-              </h3>
-            </div>
-            {summary.targetProgressList.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Belum ada target hafalan yang dipublikasikan guru pada tahun ajaran ini.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {summary.targetProgressList.map((tp) => (
                   <div
-                    key={tp.target.id}
-                    className="rounded-xl border border-slate-200 bg-[#fbf9f3] p-3 space-y-2"
+                    key={s.surahNumber}
+                    className="flex items-center gap-2 rounded-[var(--fig-radius-md)] border border-brand-200 bg-brand-50/60 px-3 py-2 text-xs font-semibold text-brand-800"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">
-                          Q.S. {tp.surahLabel} · {tp.rangeLabel}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {tp.target.scope === 'student' ? 'Target Individual' : 'Target Kelas'} ·
-                          Semester {tp.target.semester === 'ganjil' ? 'Ganjil' : 'Genap'}
-                          {tp.target.dueDate
-                            ? ` · Tenggat ${formatIndonesianDate(tp.target.dueDate)}`
-                            : ''}
-                        </p>
-                      </div>
-                      <span className="text-xs font-bold text-toska-800">{tp.pct}%</span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className="h-full rounded-full bg-toska-600"
-                        style={{ width: `${Math.min(100, tp.pct)}%` }}
-                      />
-                    </div>
-                    <p className="text-[11px] text-slate-600">
-                      Tercapai <strong>{tp.coveredVerses}</strong> ayat · Sisa target{' '}
-                      <strong>{tp.remainingVerses}</strong> ayat.
-                    </p>
-                    {tp.target.notes && (
-                      <p className="rounded-lg border border-toska-100 bg-white px-2.5 py-1.5 text-[11px] text-slate-700">
-                        <strong>Catatan pendampingan:</strong> {tp.target.notes}
-                      </p>
-                    )}
+                    <span className="font-mono text-brand-600 tabular-nums">
+                      {s.surahNumber}.
+                    </span>
+                    <span className="truncate">{s.nameLatin}</span>
                   </div>
                 ))}
               </div>
+            </SurfaceCard>
+          )}
+
+          {/* Published Target List */}
+          <SurfaceCard padding="md" className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Target className="h-4 w-4 text-brand-700" aria-hidden="true" />
+              <h3 className="text-sm font-bold text-ink">
+                Daftar Target &amp; Rekomendasi Guru
+              </h3>
+            </div>
+            {summary.targetProgressList.length === 0 ? (
+              <p className="text-xs leading-relaxed text-ink-muted">
+                Belum ada target hafalan yang dipublikasikan guru pada tahun ajaran ini.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {summary.targetProgressList.map((tp) => {
+                  const pct = Math.min(100, Math.max(0, tp.pct));
+                  return (
+                    <div
+                      key={tp.target.id}
+                      className="rounded-[var(--fig-radius-lg)] border border-line bg-islamic-cream/55 p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-ink">
+                            Q.S. {tp.surahLabel} · {tp.rangeLabel}
+                          </p>
+                          <p className="mt-0.5 text-xs text-ink-muted">
+                            {tp.target.scope === 'student' ? 'Target Individual' : 'Target Kelas'} ·
+                            Semester {tp.target.semester === 'ganjil' ? 'Ganjil' : 'Genap'}
+                            {tp.target.dueDate
+                              ? ` · Tenggat ${formatIndonesianDate(tp.target.dueDate)}`
+                              : ''}
+                          </p>
+                        </div>
+                        <span className="font-mono text-sm font-bold tabular-nums text-brand-700 shrink-0">
+                          {pct}%
+                        </span>
+                      </div>
+                      <svg
+                        viewBox="0 0 100 6"
+                        preserveAspectRatio="none"
+                        className="block h-2 w-full overflow-hidden rounded-full bg-surface border border-line"
+                        aria-hidden="true"
+                      >
+                        {pct > 0 && (
+                          <rect x="0" y="0" width={pct} height="6" rx="3" fill="#087F5B" />
+                        )}
+                      </svg>
+                      <p className="text-xs text-ink-muted tabular-nums">
+                        Tercapai <strong className="text-ink">{tp.coveredVerses}</strong> ayat ·
+                        Sisa target <strong className="text-ink">{tp.remainingVerses}</strong> ayat.
+                      </p>
+                      {tp.target.notes && (
+                        <p className="rounded-[var(--fig-radius-md)] border border-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
+                          <strong className="text-brand-800">Catatan pendampingan:</strong>{' '}
+                          {tp.target.notes}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
-          </section>
+          </SurfaceCard>
         </div>
       )}
 
-      {/* RIWAYAT SETORAN & MURAJAAH */}
+      {/* RIWAYAT SETORAN (HAFALAN BARU) & MURAJAAH */}
       {(subTab === 'setoran' || subTab === 'murajaah') && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
+        <SurfaceCard padding="md" className="space-y-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-ink">
+              {subTab === 'setoran'
+                ? 'Riwayat Setoran Hafalan Baru'
+                : 'Riwayat Kegiatan Murajaah'}
+            </h3>
+            <p className="text-xs text-ink-muted">
+              {subTab === 'setoran'
+                ? 'Menampilkan setoran hafalan baru yang telah diperiksa guru (terpisah dari murajaah).'
+                : 'Menampilkan pengulangan hafalan (murajaah) agar tidak dihitung ganda dengan hafalan baru.'}
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select
               aria-label="Filter surah"
@@ -568,7 +614,7 @@ export function ParentTahfidzSection({
               onChange={(e) =>
                 setSurahFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))
               }
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
+              className="min-h-[44px] w-full rounded-[var(--fig-radius-md)] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             >
               <option value="all">Semua Surah</option>
               {summary.surahOptions.map((s) => (
@@ -583,10 +629,11 @@ export function ParentTahfidzSection({
               onChange={(e) =>
                 setStatusFilter(e.target.value as ParentTahfidzDisplayStatus | 'all')
               }
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
+              className="min-h-[44px] w-full rounded-[var(--fig-radius-md)] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             >
               <option value="all">Semua Status</option>
               <option value="terverifikasi">Terverifikasi</option>
+              <option value="menunggu_pemeriksaan">Menunggu Pemeriksaan</option>
               <option value="perlu_penguatan">Perlu Penguatan</option>
               <option value="perlu_setoran_ulang">Perlu Setoran Ulang</option>
             </select>
@@ -595,7 +642,7 @@ export function ParentTahfidzSection({
               aria-label="Filter bulan"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
+              className="min-h-[44px] w-full rounded-[var(--fig-radius-md)] border border-line bg-surface px-3 py-2 text-sm tabular-nums text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             />
           </div>
 
@@ -626,86 +673,61 @@ export function ParentTahfidzSection({
               ))}
             </div>
           )}
-        </section>
+        </SurfaceCard>
       )}
 
       {/* CATATAN GURU & SERTIFIKAT */}
       {subTab === 'catatan' && (
         <div className="space-y-4">
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+          <SurfaceCard padding="md" className="space-y-3">
             <div className="flex items-center gap-2">
-              <MessageSquareText className="h-4 w-4 text-toska-700" />
-              <h3 className="text-sm font-bold text-slate-900">
+              <MessageSquareText className="h-4 w-4 text-brand-700" aria-hidden="true" />
+              <h3 className="text-sm font-bold text-ink">
                 Catatan Apresiasi &amp; Pembinaan Guru
               </h3>
             </div>
             {recordsWithNotes.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs leading-relaxed text-ink-muted">
                 Belum ada catatan khusus dari guru pada riwayat setoran tahun ajaran ini.
               </p>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-line">
                 {recordsWithNotes.slice(0, 15).map((item) => (
-                  <div key={item.record.id} className="py-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span className="font-semibold text-slate-800">
+                  <article key={item.record.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-ink">
                         Q.S. {item.surahLabel} ({item.rangeLabel}) · {item.kindLabel}
                       </span>
-                      <span>{formatIndonesianDate(item.record.date)}</span>
+                      <span className="text-ink-muted tabular-nums">
+                        {formatIndonesianDate(item.record.date)}
+                      </span>
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-700">
+                    <p className="text-sm leading-relaxed text-ink">
                       &ldquo;{item.record.notes}&rdquo;
                     </p>
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-[11px] text-ink-muted">
                       Penguji: {item.record.examinerName || 'Guru PAI'}
                     </p>
-                  </div>
+                  </article>
                 ))}
               </div>
             )}
-          </section>
+          </SurfaceCard>
 
-          <section className="rounded-2xl border border-toska-200 bg-[#fbf9f3] p-4 space-y-2">
+          <SurfaceCard variant="cream" padding="md" className="space-y-2">
             <div className="flex items-center gap-2">
-              <Award className="h-4 w-4 text-toska-700" />
-              <h3 className="text-sm font-bold text-slate-900">
-                Sertifikat Tahfidz Resmi
-              </h3>
+              <Award className="h-4 w-4 text-brand-700" aria-hidden="true" />
+              <h3 className="text-sm font-bold text-ink">Sertifikat Tahfidz Resmi</h3>
             </div>
-            <p className="text-xs leading-relaxed text-slate-600">
-              Belum ada sertifikat Tahfidz yang diterbitkan secara resmi untuk {selectedChild.studentName}.
-              Sistem hanya akan menampilkan sertifikat yang telah disahkan dan diterbitkan oleh sekolah agar draf internal tidak tampil ke orang tua.
+            <p className="text-xs leading-relaxed text-ink-muted">
+              Belum ada sertifikat Tahfidz yang diterbitkan secara resmi untuk{' '}
+              <strong className="text-ink">{selectedChild.studentName}</strong>. Sistem hanya
+              menampilkan sertifikat yang telah disahkan dan diterbitkan oleh sekolah agar draf
+              internal tidak tampil ke orang tua.
             </p>
-          </section>
+          </SurfaceCard>
         </div>
       )}
-    </div>
-  );
-}
-
-function MetricCard({
-  icon,
-  label,
-  value,
-  hint,
-  compact,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  hint?: string;
-  compact?: boolean;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-1">
-      <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-        {icon}
-        <span className="truncate">{label}</span>
-      </div>
-      <p className={`${compact ? 'text-xs' : 'text-xl'} font-bold text-slate-900 leading-tight`}>
-        {value}
-      </p>
-      {hint && <p className="text-[10px] text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -715,20 +737,21 @@ function TahfidzRecordCard({ item }: { item: ParentTahfidzAnnotatedRecord }) {
   const meta = PARENT_TAHFIDZ_STATUS_META[displayStatus];
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-[#fbf9f3]/60 p-3.5 space-y-2.5">
+    <article className="rounded-[var(--fig-radius-lg)] border border-line bg-surface-muted/55 p-3.5 sm:p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-bold text-slate-900">
-            Q.S. {surahLabel} · {rangeLabel} ({record.verseCount} ayat)
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-ink">
+            Q.S. {surahLabel} · {rangeLabel}{' '}
+            <span className="font-normal text-ink-muted tabular-nums">
+              ({record.verseCount} ayat)
+            </span>
           </p>
-          <p className="text-[11px] text-slate-600">
+          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
             {formatIndonesianDate(record.date)} · {kindLabel}
             {record.examinerName ? ` · Penguji: ${record.examinerName}` : ''}
           </p>
         </div>
-        <span className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${meta.className}`}>
-          {meta.label}
-        </span>
+        <StatusLabel tone={RECORD_STATUS_TONE[displayStatus]}>{meta.label}</StatusLabel>
       </div>
 
       {/* 5 official teacher-assigned rubric scores (never recomputed or altered) */}
@@ -743,25 +766,25 @@ function TahfidzRecordCard({ item }: { item: ParentTahfidzAnnotatedRecord }) {
         ].map((sc) => (
           <div
             key={sc.label}
-            className={`rounded-lg border px-1.5 py-1.5 ${
+            className={`rounded-[var(--fig-radius-md)] border px-1.5 py-2 ${
               sc.highlight
-                ? 'border-toska-200 bg-toska-50 text-toska-900'
-                : 'border-slate-200 bg-white text-slate-800'
+                ? 'border-brand-200 bg-brand-100/70 text-brand-800'
+                : 'border-line bg-surface text-ink'
             }`}
           >
-            <p className="text-[10px] text-slate-500">{sc.label}</p>
-            <p className="text-xs font-bold">{sc.val}</p>
+            <p className="text-[10px] font-medium opacity-75">{sc.label}</p>
+            <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">{sc.val}</p>
           </div>
         ))}
       </div>
 
-      <p className="text-[11px] text-slate-700">
-        <strong>Predikat:</strong> {TAHFIDZ_PREDICATE_LABELS[record.predicate]}
+      <p className="text-xs text-ink-muted">
+        <strong className="text-ink">Predikat:</strong> {TAHFIDZ_PREDICATE_LABELS[record.predicate]}
       </p>
 
       {record.notes && (
-        <p className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] leading-relaxed text-slate-700">
-          <strong>Catatan guru:</strong> {record.notes}
+        <p className="rounded-[var(--fig-radius-md)] border border-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
+          <strong className="text-brand-800">Catatan guru:</strong> {record.notes}
         </p>
       )}
     </article>

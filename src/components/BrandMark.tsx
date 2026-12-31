@@ -9,8 +9,8 @@ export function BrandMark({
 }) {
   const frameClass =
     variant === 'light'
-      ? 'bg-white ring-1 ring-white/30 shadow-sm'
-      : 'bg-white border border-slate-200 shadow-xs';
+      ? 'bg-surface ring-1 ring-white/30 shadow-[var(--fig-shadow-xs)]'
+      : 'bg-surface border border-line shadow-[var(--fig-shadow-xs)]';
 
   return (
     <img

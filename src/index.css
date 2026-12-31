@@ -5,27 +5,123 @@
   --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-toska-50: #effaf8;
-  --color-toska-100: #d5f2ed;
-  --color-toska-200: #ade5dc;
-  --color-toska-500: #149689;
-  --color-toska-600: #0f766e;
-  --color-toska-700: #0d5e58;
-  --color-toska-800: #0b4a45;
-  --color-toska-900: #0d3b37;
-  --color-toska-950: #072623;
+  /* Fresh Islamic Green — Official Brand Scale (anchored on #087F5B & #DDF7EE) */
+  --color-brand-50: #effbf7;
+  --color-brand-100: #ddf7ee;
+  --color-brand-200: #b2ebd7;
+  --color-brand-300: #7cdbb9;
+  --color-brand-400: #3ec69f;
+  --color-brand-500: #20bfa9;
+  --color-brand-600: #087f5b;
+  --color-brand-700: #076b4d;
+  --color-brand-800: #07553e;
+  --color-brand-900: #094332;
+  --color-brand-950: #04281e;
 
-  --color-accent-blue: #2563eb;
-  --color-accent-amber: #d97706;
-  --color-accent-coral: #e16152;
+  /* Backward-compatible alias for ~1,701 existing toska-* classes */
+  --color-toska-50: #effbf7;
+  --color-toska-100: #ddf7ee;
+  --color-toska-200: #b2ebd7;
+  --color-toska-300: #7cdbb9;
+  --color-toska-400: #3ec69f;
+  --color-toska-500: #20bfa9;
+  --color-toska-600: #087f5b;
+  --color-toska-700: #076b4d;
+  --color-toska-800: #07553e;
+  --color-toska-900: #094332;
+  --color-toska-950: #04281e;
+
+  /* Official Supporting Tones */
+  --color-islamic-emerald: #087f5b;
+  --color-islamic-teal: #20bfa9;
+  --color-islamic-mint: #ddf7ee;
+  --color-islamic-blue: #e8f3ff;
+  --color-islamic-cream: #fff9ed;
+  --color-islamic-coral: #ff8b70;
+
+  /* Neutral Canvas, Surfaces, Borders & Text */
+  --color-canvas: #f7faf8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f2f6f4;
+  --color-line: #e5eee9;
+  --color-line-strong: #cbd8d2;
+  --color-ink: #243b35;
+  --color-ink-muted: #71817b;
+  --color-ink-subtle: #5b6c66;
+
+  /* Semantic Status Accents */
+  --color-accent-green: #087f5b;
+  --color-accent-blue: #1d4ed8;
+  --color-accent-amber: #b45309;
+  --color-accent-coral: #c2410c;
+  --color-accent-danger: #b42318;
+}
+
+:root {
+  /* Centralized Design Tokens — Fresh Islamic Green */
+  --fig-primary: #087f5b;
+  --fig-primary-hover: #076b4d;
+  --fig-secondary: #20bfa9;
+  --fig-mint: #ddf7ee;
+  --fig-soft-blue: #e8f3ff;
+  --fig-warm-cream: #fff9ed;
+  --fig-coral: #ff8b70;
+
+  --fig-bg: #f7faf8;
+  --fig-surface: #ffffff;
+  --fig-surface-muted: #f2f6f4;
+  --fig-border: #e5eee9;
+  --fig-border-strong: #cbd8d2;
+  --fig-text-primary: #243b35;
+  --fig-text-secondary: #71817b;
+
+  /* Status tokens (high-contrast foreground + soft official background) */
+  --fig-status-success-fg: #076b4d;
+  --fig-status-success-bg: #ddf7ee;
+  --fig-status-warning-fg: #9a5b00;
+  --fig-status-warning-bg: #fff9ed;
+  --fig-status-danger-fg: #b42318;
+  --fig-status-danger-bg: #fff1ed;
+  --fig-status-info-fg: #1d4ed8;
+  --fig-status-info-bg: #e8f3ff;
+  --fig-status-neutral-fg: #4a5b55;
+  --fig-status-neutral-bg: #f2f6f4;
+
+  /* Elevation / Shadow */
+  --fig-shadow-xs: 0 1px 2px 0 rgba(36, 59, 53, 0.05);
+  --fig-shadow-sm: 0 2px 6px -1px rgba(36, 59, 53, 0.06), 0 1px 2px -1px rgba(36, 59, 53, 0.04);
+  --fig-shadow-md: 0 8px 20px -4px rgba(9, 67, 50, 0.1), 0 2px 6px -2px rgba(36, 59, 53, 0.05);
+  --fig-shadow-lg: 0 20px 40px -8px rgba(4, 40, 30, 0.16), 0 6px 14px -4px rgba(36, 59, 53, 0.08);
+
+  /* Radius scale */
+  --fig-radius-sm: 0.375rem;
+  --fig-radius-md: 0.5rem;
+  --fig-radius-lg: 0.75rem;
+  --fig-radius-xl: 1rem;
+  --fig-radius-2xl: 1.25rem;
+
+  /* Spacing rhythm */
+  --fig-space-1: 0.25rem;
+  --fig-space-2: 0.5rem;
+  --fig-space-3: 0.75rem;
+  --fig-space-4: 1rem;
+  --fig-space-5: 1.25rem;
+  --fig-space-6: 1.5rem;
+  --fig-space-8: 2rem;
+
+  /* Focus ring & motion */
+  --fig-focus-ring: 0 0 0 3px rgba(32, 191, 169, 0.35);
+  --fig-focus-outline: 2px solid #087f5b;
+  --fig-transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  --fig-transition-base: 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #f4f7f6;
-    color: #132220;
+    background-color: var(--fig-bg);
+    color: var(--fig-text-primary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -36,6 +132,19 @@
   h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: var(--fig-focus-outline);
+    outline-offset: 2px;
+    box-shadow: var(--fig-focus-ring);
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
   }
 }
 
@@ -90,4 +199,3 @@
     page: attitude-landscape;
   }
 }
-

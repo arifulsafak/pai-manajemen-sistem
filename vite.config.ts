@@ -25,8 +25,8 @@ export default defineConfig(() => {
           short_name: 'PAI SDN 3',
           description:
             'Sistem Manajemen Pendidikan Agama Islam dan Budi Pekerti SDN 3 Genteng Wetan (NPSN 20525366).',
-          theme_color: '#0d4a44',
-          background_color: '#f4f7f6',
+          theme_color: '#087F5B',
+          background_color: '#F7FAF8',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -54,7 +54,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

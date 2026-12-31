@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -18,13 +18,23 @@ export function Modal({
   size = 'md',
   children,
 }: ModalProps) {
+  const titleId = useId();
+  const descId = useId();
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
+    const prevActive = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus({ preventScroll: true });
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      prevActive?.focus?.({ preventScroll: true });
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -37,35 +47,39 @@ export function Modal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descId : undefined}
     >
       <div
-        className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-brand-950/45 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${widthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl`}
+        className={`relative z-10 w-full ${widthClass} max-h-[90vh] overflow-y-auto rounded-[var(--fig-radius-2xl)] border border-line bg-surface shadow-[var(--fig-shadow-lg)]`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h2 id="modal-title" className="text-lg font-bold text-slate-900">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6 sm:py-5">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-lg font-bold text-ink">
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-sm text-slate-500">{description}</p>
+              <p id={descId} className="mt-1 text-sm text-ink-muted leading-relaxed">
+                {description}
+              </p>
             )}
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-brand-100 hover:text-brand-700 disabled:opacity-50 transition-colors focus-visible:outline-2 focus-visible:outline-brand-600"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className="px-5 py-4 sm:px-6 sm:py-5">{children}</div>
       </div>
     </div>
   );

@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
+  Bell,
   BookCheck,
   BookMarked,
   BookOpen,
   Calendar,
   CalendarRange,
+  ChevronRight,
   ClipboardCheck,
   FileSpreadsheet,
   FileText,
@@ -16,6 +18,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   School as SchoolIcon,
   Settings,
@@ -25,7 +29,6 @@ import {
   Wifi,
   WifiOff,
   X,
-  Bell,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -39,16 +42,17 @@ interface NavItem {
   id: AppRoute;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  stage?: string;
   adminOnly?: boolean;
 }
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
-    title: 'Utama',
+    title: 'Dashboard',
+    items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }],
+  },
+  {
+    title: 'Akademik',
     items: [
-      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-      { id: 'academic-years', label: 'Tahun Ajaran', icon: CalendarRange },
       { id: 'students', label: 'Peserta Didik', icon: Users },
       { id: 'curriculum', label: 'Kurikulum & TP', icon: BookOpen },
       { id: 'planning', label: 'Perencanaan', icon: Calendar },
@@ -58,16 +62,27 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { id: 'gradebook', label: 'Gradebook & Impor', icon: FileSpreadsheet },
       { id: 'attitude', label: 'Penilaian Sikap', icon: HeartHandshake },
       { id: 'analysis', label: 'Analisis Hasil', icon: BarChart3 },
-      { id: 'tahfidz', label: 'Tahfidz Digital', icon: BookMarked },
-      { id: 'mutabaah', label: "Mutaba'ah Digital", icon: BookCheck },
-      { id: 'administration', label: 'Administrasi & Arsip', icon: FolderArchive },
-      { id: 'reports', label: 'Laporan & Cetak', icon: Activity },
-      { id: 'integrated-reports', label: 'Rapor Terpadu PAI', icon: FileText },
     ],
   },
   {
-    title: 'Sistem',
+    title: "Al-Qur'an & Karakter",
     items: [
+      { id: 'tahfidz', label: 'Tahfidz Digital', icon: BookMarked },
+      { id: 'mutabaah', label: "Mutaba'ah Digital", icon: BookCheck },
+    ],
+  },
+  {
+    title: 'Laporan & Arsip',
+    items: [
+      { id: 'integrated-reports', label: 'Rapor Terpadu PAI', icon: FileText },
+      { id: 'reports', label: 'Laporan & Cetak', icon: Activity },
+      { id: 'administration', label: 'Administrasi & Arsip', icon: FolderArchive },
+    ],
+  },
+  {
+    title: 'Pengaturan',
+    items: [
+      { id: 'academic-years', label: 'Tahun Ajaran', icon: CalendarRange },
       { id: 'sync-queue', label: 'Sinkronisasi', icon: RefreshCw },
       { id: 'audit-logs', label: 'Audit Log', icon: History },
       { id: 'settings-school', label: 'Identitas Sekolah', icon: SchoolIcon },
@@ -98,227 +113,361 @@ export function AppShell({
   const { isOnline } = useOnlineStatus();
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const notifRef = useRef<HTMLDivElement | null>(null);
 
   const isAdmin = profile?.role === 'admin';
   const totalAlerts = pendingTaskCount + failedSyncCount + (!isOnline ? 1 : 0);
+
+  const activeMeta = useMemo(() => {
+    for (const group of NAV_GROUPS) {
+      const found = group.items.find((item) => item.id === activeRoute);
+      if (found) return { groupTitle: group.title, label: found.label };
+    }
+    return { groupTitle: 'Dashboard', label: 'Dashboard' };
+  }, [activeRoute]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+        setNotifOpen(false);
+      }
+    }
+    function onClickOutside(e: MouseEvent) {
+      if (notifOpen && notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('mousedown', onClickOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mousedown', onClickOutside);
+    };
+  }, [notifOpen]);
 
   function handleSelectRoute(route: AppRoute) {
     onNavigate(route);
     setMobileOpen(false);
   }
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col bg-toska-900 text-white">
-      <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
-        <div className="flex items-center gap-3 min-w-0">
-          <BrandMark className="h-9 w-9 shrink-0" variant="light" />
-          <div className="min-w-0">
-            <p className="font-display text-sm font-bold text-white truncate">
-              PAI Management
-            </p>
-            <p className="text-[11px] text-toska-100/75 truncate">
-              {school?.name || DEFAULT_SCHOOL_NAME}
-            </p>
+  function renderSidebar(collapsed: boolean, isMobile: boolean) {
+    return (
+      <div className="flex h-full flex-col bg-brand-900 text-white border-r border-brand-950/40">
+        {/* Brand header */}
+        <div
+          className={`flex items-center border-b border-white/10 ${
+            collapsed && !isMobile
+              ? 'flex-col justify-center gap-2 px-2 py-4'
+              : 'justify-between gap-2 px-4 py-4'
+          }`}
+        >
+          <div
+            className={`flex items-center min-w-0 ${
+              collapsed && !isMobile ? 'justify-center' : 'gap-3'
+            }`}
+          >
+            <BrandMark className="h-9 w-9 shrink-0" variant="light" />
+            {(!collapsed || isMobile) && (
+              <div className="min-w-0">
+                <p className="font-display text-sm font-bold leading-tight text-white truncate">
+                  PAI Management System
+                </p>
+                <p className="mt-0.5 text-[11px] text-brand-100/80 truncate">
+                  {school?.name || DEFAULT_SCHOOL_NAME}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Tutup menu navigasi"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-brand-100 hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-brand-300"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-brand-100/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-2 focus-visible:outline-brand-300"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* Grouped Navigation */}
+        <nav
+          aria-label="Navigasi utama"
+          className={`flex-1 overflow-y-auto py-4 space-y-5 ${
+            collapsed && !isMobile ? 'px-2' : 'px-3'
+          }`}
+        >
+          {NAV_GROUPS.map((group) => {
+            const visibleItems = group.items.filter((item) => !item.adminOnly || isAdmin);
+            if (visibleItems.length === 0) return null;
+            return (
+              <div key={group.title}>
+                {!collapsed || isMobile ? (
+                  <p className="px-3 mb-1.5 text-[11px] font-semibold tracking-wide text-brand-200/70">
+                    {group.title}
+                  </p>
+                ) : (
+                  <div className="mx-auto mb-2 h-px w-8 bg-white/15" aria-hidden="true" />
+                )}
+                <ul className="space-y-1">
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeRoute === item.id;
+                    const syncBadge =
+                      item.id === 'sync-queue' && (pendingSyncCount > 0 || failedSyncCount > 0)
+                        ? pendingSyncCount + failedSyncCount
+                        : 0;
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectRoute(item.id)}
+                          aria-current={active ? 'page' : undefined}
+                          title={collapsed && !isMobile ? item.label : undefined}
+                          className={`group flex w-full items-center rounded-lg text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-300 ${
+                            isMobile ? 'min-h-[44px]' : 'min-h-[38px]'
+                          } ${
+                            collapsed && !isMobile
+                              ? 'justify-center px-2 py-2'
+                              : 'justify-between gap-2 px-3 py-2'
+                          } ${
+                            active
+                              ? 'bg-brand-600 text-white shadow-[var(--fig-shadow-xs)] ring-1 ring-brand-400/35'
+                              : 'text-brand-50/85 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <span
+                            className={`flex items-center min-w-0 ${
+                              collapsed && !isMobile ? 'justify-center' : 'gap-2.5'
+                            }`}
+                          >
+                            <Icon
+                              className={`h-4 w-4 shrink-0 ${
+                                active
+                                  ? 'text-white'
+                                  : 'text-brand-200/80 group-hover:text-white'
+                              }`}
+                            />
+                            {(!collapsed || isMobile) && (
+                              <span className="truncate">{item.label}</span>
+                            )}
+                          </span>
+                          {(!collapsed || isMobile) && syncBadge > 0 && (
+                            <span className="font-mono text-[11px] font-semibold tabular-nums text-islamic-cream shrink-0">
+                              {syncBadge}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* User Footer */}
+        <div className="border-t border-white/10 p-3 space-y-2.5 bg-brand-950/35">
+          {(!collapsed || isMobile) && (
+            <div className="px-2">
+              <p className="text-xs font-semibold text-white truncate">
+                {profile?.displayName || 'Pengguna'}
+              </p>
+              <p className="mt-0.5 text-[11px] text-brand-100/75 truncate">
+                {profile?.role === 'admin' ? 'Administrator' : 'Guru PAI'} · NPSN{' '}
+                {school?.npsn || DEFAULT_SCHOOL_NPSN}
+              </p>
+            </div>
+          )}
+          <div
+            className={`flex gap-2 ${
+              collapsed && !isMobile ? 'flex-col items-center' : 'items-center'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => handleSelectRoute('settings-school')}
+              title={collapsed && !isMobile ? 'Profil & Identitas Sekolah' : undefined}
+              className={`flex items-center justify-center gap-1.5 rounded-lg bg-white/10 text-xs font-medium text-white hover:bg-white/20 transition-colors focus-visible:outline-2 focus-visible:outline-brand-300 ${
+                collapsed && !isMobile
+                  ? 'h-10 w-10'
+                  : `flex-1 px-3 ${isMobile ? 'min-h-[44px]' : 'py-2'}`
+              }`}
+            >
+              <Settings className="h-3.5 w-3.5 shrink-0" />
+              {(!collapsed || isMobile) && <span>Profil</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              title={collapsed && !isMobile ? 'Keluar' : undefined}
+              className={`flex items-center justify-center gap-1.5 rounded-lg bg-white/10 text-xs font-medium text-white hover:bg-islamic-coral/90 hover:text-brand-950 transition-colors focus-visible:outline-2 focus-visible:outline-brand-300 ${
+                collapsed && !isMobile
+                  ? 'h-10 w-10'
+                  : `flex-1 px-3 ${isMobile ? 'min-h-[44px]' : 'py-2'}`
+              }`}
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              {(!collapsed || isMobile) && <span>Keluar</span>}
+            </button>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileOpen(false)}
-          aria-label="Tutup menu navigasi"
-          className="lg:hidden rounded-lg p-1.5 text-toska-100 hover:bg-white/10"
-        >
-          <X className="h-5 w-5" />
-        </button>
       </div>
-
-      <nav aria-label="Navigasi utama" className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-        {NAV_GROUPS.map((group) => {
-          const visibleItems = group.items.filter((item) => !item.adminOnly || isAdmin);
-          if (visibleItems.length === 0) return null;
-          return (
-            <div key={group.title}>
-              <p className="px-3 mb-2 text-[11px] font-medium text-toska-100/60">
-                {group.title}
-              </p>
-              <ul className="space-y-0.5">
-                {visibleItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeRoute === item.id;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectRoute(item.id)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                          active
-                            ? 'bg-toska-600 text-white'
-                            : 'text-toska-50/85 hover:bg-white/10 hover:text-white'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5 min-w-0">
-                          <Icon className="h-4 w-4 shrink-0" />
-                          <span className="truncate">{item.label}</span>
-                        </span>
-                        {item.stage && (
-                          <span className="text-[11px] font-mono text-toska-200/70 shrink-0">
-                            {item.stage}
-                          </span>
-                        )}
-                        {item.id === 'sync-queue' && (pendingSyncCount > 0 || failedSyncCount > 0) && (
-                          <span className="text-[11px] font-mono tabular-nums text-amber-300 shrink-0">
-                            {pendingSyncCount + failedSyncCount}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
-      </nav>
-
-      <div className="border-t border-white/10 p-4 space-y-3">
-        <div className="px-2">
-          <p className="text-xs font-semibold text-white truncate">
-            {profile?.displayName || 'Pengguna'}
-          </p>
-          <p className="text-[11px] text-toska-100/70 truncate">
-            {profile?.role === 'admin' ? 'Administrator' : 'Guru PAI'} · NPSN {school?.npsn || DEFAULT_SCHOOL_NPSN}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleSelectRoute('settings-school')}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors"
-          >
-            <Settings className="h-3.5 w-3.5" />
-            Profil
-          </button>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-xs font-medium text-white hover:bg-[#e16152]/90 transition-colors"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Keluar
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+    );
+  }
 
   return (
-    <div className="min-h-screen flex bg-[#f4f7f6] text-slate-900">
-      {/* Desktop sidebar */}
-      <aside className="hidden lg:block print:hidden w-64 shrink-0 sticky top-0 h-screen">
-        {sidebarContent}
+    <div className="min-h-screen flex bg-canvas text-ink overflow-x-clip">
+      {/* Desktop collapsible sidebar */}
+      <aside
+        className={`hidden lg:block print:hidden shrink-0 sticky top-0 h-screen transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[76px]' : 'w-[264px]'
+        }`}
+      >
+        {renderSidebar(sidebarCollapsed, false)}
       </aside>
 
-      {/* Mobile drawer */}
+      {/* Mobile navigation drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi"
+        >
           <div
-            className="fixed inset-0 bg-slate-950/50"
+            className="fixed inset-0 bg-brand-950/50 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full shadow-xl">
-            {sidebarContent}
+          <aside className="relative z-10 w-[280px] max-w-[85vw] h-full shadow-[var(--fig-shadow-lg)]">
+            {renderSidebar(false, true)}
           </aside>
         </div>
       )}
 
-      {/* Main area */}
+      {/* Main workspace column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="print:hidden sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/95 backdrop-blur px-4 sm:px-6 h-16">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="print:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface/95 backdrop-blur px-4 sm:px-6 h-16 shadow-[var(--fig-shadow-xs)]">
+          {/* Left zone: Mobile menu + Breadcrumb / Active Page */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Buka menu navigasi"
-              className="lg:hidden rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+              aria-expanded={mobileOpen}
+              className="lg:hidden inline-flex h-11 w-11 -ml-1.5 shrink-0 items-center justify-center rounded-lg text-ink hover:bg-brand-100 hover:text-brand-800 transition-colors"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <div className="flex items-center gap-2 min-w-0">
-              <label htmlFor="global-academic-year" className="sr-only">
-                Pilih Tahun Ajaran
-              </label>
-              <select
-                id="global-academic-year"
-                value={selectedYear?.id || ''}
-                onChange={(e) => selectYear(e.target.value)}
-                disabled={academicYears.length === 0}
-                className="max-w-[200px] sm:max-w-[260px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 focus:border-toska-600 focus:outline-none focus:ring-2 focus:ring-toska-600/20 disabled:text-slate-400"
-              >
-                {academicYears.length === 0 ? (
-                  <option value="">Belum ada tahun ajaran</option>
-                ) : (
-                  academicYears.map((yr) => (
-                    <option key={yr.id} value={yr.id}>
-                      TA {yr.name} · {yr.activeSemester === 'ganjil' ? 'Ganjil' : 'Genap'}
-                      {yr.isActive ? ' (Aktif)' : ''}
-                    </option>
-                  ))
-                )}
-              </select>
+            <div className="min-w-0 flex flex-col justify-center">
+              <div className="hidden sm:flex items-center gap-1 text-[11px] font-medium text-ink-muted truncate">
+                <span>{activeMeta.groupTitle}</span>
+                <ChevronRight className="h-3 w-3 text-line-strong shrink-0" aria-hidden="true" />
+                <span className="text-brand-700 font-semibold truncate">{activeMeta.label}</span>
+              </div>
+              <p className="sm:hidden font-display text-sm font-bold text-ink truncate">
+                {activeMeta.label}
+              </p>
+              <div className="hidden sm:flex items-center gap-2">
+                <label htmlFor="global-academic-year" className="sr-only">
+                  Pilih Tahun Ajaran
+                </label>
+                <select
+                  id="global-academic-year"
+                  value={selectedYear?.id || ''}
+                  onChange={(e) => selectYear(e.target.value)}
+                  disabled={academicYears.length === 0}
+                  className="max-w-[260px] rounded-md border border-line bg-surface-muted px-2 py-0.5 text-xs font-semibold text-ink hover:border-brand-300 focus:border-brand-600 focus:outline-none disabled:text-ink-muted transition-colors"
+                >
+                  {academicYears.length === 0 ? (
+                    <option value="">Belum ada tahun ajaran</option>
+                  ) : (
+                    academicYears.map((yr) => (
+                      <option key={yr.id} value={yr.id}>
+                        TA {yr.name} · {yr.activeSemester === 'ganjil' ? 'Ganjil' : 'Genap'}
+                        {yr.isActive ? ' (Aktif)' : ''}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Right zone: PWA, Connectivity, Notifications, Profile & Logout */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <PWAInstallButton />
+
             <button
               type="button"
               onClick={() => onNavigate('sync-queue')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink hover:bg-brand-50 hover:border-brand-200 transition-colors whitespace-nowrap shrink-0"
               title="Lihat status koneksi dan antrean sinkronisasi"
             >
               {isOnline ? (
-                <Wifi className="h-3.5 w-3.5 text-toska-600" />
+                <Wifi className="h-3.5 w-3.5 text-brand-600 shrink-0" />
               ) : (
-                <WifiOff className="h-3.5 w-3.5 text-[#d97706]" />
+                <WifiOff className="h-3.5 w-3.5 text-[var(--fig-status-warning-fg)] shrink-0" />
               )}
-              <span className="hidden sm:inline">{isOnline ? 'Online' : 'Offline'}</span>
+              <span className="hidden md:inline">{isOnline ? 'Online' : 'Offline'}</span>
               {(pendingSyncCount > 0 || failedSyncCount > 0) && (
-                <span className="font-mono tabular-nums text-[#d97706]">
-                  · {pendingSyncCount + failedSyncCount} antre
+                <span className="font-mono tabular-nums text-[var(--fig-status-warning-fg)]">
+                  · {pendingSyncCount + failedSyncCount}
                 </span>
               )}
             </button>
 
-            <div className="relative">
+            <div className="relative" ref={notifRef}>
               <button
                 type="button"
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="Notifikasi dan pengingat"
-                className="relative rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 transition-colors"
+                aria-expanded={notifOpen}
+                className="relative inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink hover:bg-brand-50 hover:border-brand-200 hover:text-brand-800 transition-colors"
               >
                 <Bell className="h-4 w-4" />
                 {totalAlerts > 0 && (
-                  <span className="ml-1 sr-only">{totalAlerts} pengingat aktif</span>
+                  <span className="sr-only">{totalAlerts} pengingat aktif</span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-4 shadow-lg z-40">
+                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[var(--fig-radius-xl)] border border-line bg-surface p-4 shadow-[var(--fig-shadow-md)] z-40">
                   <div className="flex items-center justify-between mb-3">
-                    <p className="text-sm font-semibold text-slate-900">Ringkasan Pengingat</p>
+                    <p className="text-sm font-bold text-ink">Ringkasan Pengingat</p>
                     <button
                       type="button"
                       onClick={() => setNotifOpen(false)}
-                      className="text-xs text-slate-500 hover:text-slate-800"
+                      className="rounded px-2 py-1 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
                     >
                       Tutup
                     </button>
                   </div>
-                  <div className="space-y-2.5 text-xs text-slate-600">
+                  <div className="space-y-2 text-xs text-ink">
                     {!isOnline && (
-                      <div className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
+                      <div className="rounded-lg border border-amber-200/80 bg-islamic-cream px-3 py-2 text-[var(--fig-status-warning-fg)]">
                         Perangkat sedang offline. Perubahan disimpan ke antrean lokal.
                       </div>
                     )}
@@ -329,7 +478,7 @@ export function AppShell({
                           setNotifOpen(false);
                           onNavigate('sync-queue');
                         }}
-                        className="w-full text-left rounded-lg bg-red-50 px-3 py-2 text-[#c44536] hover:bg-red-100"
+                        className="w-full text-left rounded-lg border border-islamic-coral/40 bg-[var(--fig-status-danger-bg)] px-3 py-2 text-[var(--fig-status-danger-fg)] hover:opacity-90 transition-opacity"
                       >
                         {failedSyncCount} transaksi gagal sinkronisasi. Ketuk untuk meninjau.
                       </button>
@@ -340,7 +489,7 @@ export function AppShell({
                         setNotifOpen(false);
                         onNavigate('dashboard');
                       }}
-                      className="w-full text-left rounded-lg bg-slate-50 px-3 py-2 text-slate-700 hover:bg-slate-100"
+                      className="w-full text-left rounded-lg border border-line bg-surface-muted px-3 py-2 text-ink hover:bg-brand-50 hover:border-brand-200 transition-colors"
                     >
                       {pendingTaskCount > 0
                         ? `${pendingTaskCount} tugas administrasi belum selesai.`
@@ -351,29 +500,64 @@ export function AppShell({
               )}
             </div>
 
-            <div className="hidden md:flex flex-col items-end leading-tight max-w-[160px]">
-              <span className="text-sm font-semibold text-slate-900 truncate w-full text-right">
-                {profile?.displayName}
-              </span>
-              <span className="text-xs text-slate-500">
-                {profile?.role === 'admin' ? 'Admin' : 'Guru PAI'}
-              </span>
+            <div className="hidden md:flex items-center gap-2.5 pl-2 border-l border-line">
+              <div className="flex flex-col items-end leading-tight max-w-[150px]">
+                <span className="text-xs font-bold text-ink truncate w-full text-right">
+                  {profile?.displayName}
+                </span>
+                <span className="text-[11px] text-ink-muted">
+                  {profile?.role === 'admin' ? 'Admin' : 'Guru PAI'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                aria-label="Keluar dari aplikasi"
+                title="Keluar"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted hover:border-islamic-coral/50 hover:bg-[var(--fig-status-danger-bg)] hover:text-[var(--fig-status-danger-fg)] transition-colors"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
             </div>
           </div>
         </header>
 
+        {/* Mobile academic year selector bar */}
+        <div className="sm:hidden print:hidden border-b border-line bg-surface px-4 py-2">
+          <label htmlFor="mobile-academic-year" className="sr-only">
+            Pilih Tahun Ajaran
+          </label>
+          <select
+            id="mobile-academic-year"
+            value={selectedYear?.id || ''}
+            onChange={(e) => selectYear(e.target.value)}
+            disabled={academicYears.length === 0}
+            className="w-full min-h-[40px] rounded-lg border border-line bg-surface-muted px-3 py-1.5 text-xs font-semibold text-ink focus:border-brand-600 focus:outline-none disabled:text-ink-muted"
+          >
+            {academicYears.length === 0 ? (
+              <option value="">Belum ada tahun ajaran</option>
+            ) : (
+              academicYears.map((yr) => (
+                <option key={yr.id} value={yr.id}>
+                  TA {yr.name} · {yr.activeSemester === 'ganjil' ? 'Ganjil' : 'Genap'}
+                  {yr.isActive ? ' (Aktif)' : ''}
+                </option>
+              ))
+            )}
+          </select>
+        </div>
+
         {!isOnline && (
           <div
             role="alert"
-            className="print:hidden bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs font-medium text-amber-900 flex items-center justify-between gap-2"
+            className="print:hidden bg-islamic-cream border-b border-amber-200 px-4 sm:px-6 py-2 text-xs font-medium text-[var(--fig-status-warning-fg)]"
           >
-            <span>
-              Anda sedang bekerja dalam mode offline. Data yang pernah dimuat tetap dapat dibuka, dan perubahan baru masuk ke antrean sinkronisasi lokal.
-            </span>
+            Anda sedang bekerja dalam mode offline. Data yang pernah dimuat tetap dapat dibuka, dan
+            perubahan baru masuk ke antrean sinkronisasi lokal.
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 min-w-0">
           {children}
         </main>
       </div>
