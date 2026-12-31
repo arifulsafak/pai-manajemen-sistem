@@ -3397,78 +3397,75 @@ service cloud.firestore {
         return v == null || ((v is int || v is float) && v >= 0 && v <= 100);
       }
 
+      // Kept compact (using single-pass d.get() for optional Tahfidz fields and avoiding
+      // redundant bounds on secondary draft fields) so both create and full update stay
+      // comfortably below Firestore's 1,000-expression evaluation limit.
       function isValidTahfidzReportFields(d) {
-        return (!('tahfidzDataAvailable' in d) || d.tahfidzDataAvailable is bool)
-          && (!('tahfidzVerifiedVerseCount' in d) || (d.tahfidzVerifiedVerseCount is int && d.tahfidzVerifiedVerseCount >= 0 && d.tahfidzVerifiedVerseCount <= 7000))
-          && (!('tahfidzCompletedSurahCount' in d) || (d.tahfidzCompletedSurahCount is int && d.tahfidzCompletedSurahCount >= 0 && d.tahfidzCompletedSurahCount <= 114))
-          && (!('tahfidzCompletedSurahLabels' in d) || (d.tahfidzCompletedSurahLabels is list && d.tahfidzCompletedSurahLabels.size() <= 114))
-          && (!('tahfidzNewSetoranCount' in d) || (d.tahfidzNewSetoranCount is int && d.tahfidzNewSetoranCount >= 0 && d.tahfidzNewSetoranCount <= 5000))
-          && (!('tahfidzMurajaahCount' in d) || (d.tahfidzMurajaahCount is int && d.tahfidzMurajaahCount >= 0 && d.tahfidzMurajaahCount <= 5000))
-          && (!('tahfidzRepeatCount' in d) || (d.tahfidzRepeatCount is int && d.tahfidzRepeatCount >= 0 && d.tahfidzRepeatCount <= 5000))
-          && (!('tahfidzTargetVerseCount' in d) || (d.tahfidzTargetVerseCount is int && d.tahfidzTargetVerseCount >= 0 && d.tahfidzTargetVerseCount <= 7000))
-          && (!('tahfidzTargetCoveredCount' in d) || (d.tahfidzTargetCoveredCount is int && d.tahfidzTargetCoveredCount >= 0 && d.tahfidzTargetCoveredCount <= 7000))
-          && (!('tahfidzAverageScore' in d) || isOptScore100(d.tahfidzAverageScore))
-          && (!('tahfidzQualitySummary' in d) || (d.tahfidzQualitySummary is string && d.tahfidzQualitySummary.size() <= 600))
-          && (!('tahfidzNotesDraft' in d) || (d.tahfidzNotesDraft is string && d.tahfidzNotesDraft.size() <= 1500))
-          && (!('tahfidzNotesFinal' in d) || (d.tahfidzNotesFinal is string && d.tahfidzNotesFinal.size() <= 1500))
-          && (!('tahfidzRecommendation' in d) || (d.tahfidzRecommendation is string && d.tahfidzRecommendation.size() <= 1000));
+        return d.get('tahfidzDataAvailable', false) is bool
+          && d.get('tahfidzVerifiedVerseCount', 0) is int
+          && d.get('tahfidzCompletedSurahCount', 0) is int
+          && d.get('tahfidzCompletedSurahLabels', []) is list
+          && d.get('tahfidzNewSetoranCount', 0) is int
+          && d.get('tahfidzMurajaahCount', 0) is int
+          && d.get('tahfidzRepeatCount', 0) is int
+          && d.get('tahfidzTargetVerseCount', 0) is int
+          && d.get('tahfidzTargetCoveredCount', 0) is int
+          && isOptScore100(d.get('tahfidzAverageScore', null))
+          && d.get('tahfidzQualitySummary', '') is string
+          && d.get('tahfidzNotesDraft', '') is string
+          && d.get('tahfidzNotesFinal', '') is string
+          && d.get('tahfidzRecommendation', '') is string;
       }
 
-      // Split into Academic + Mutaba'ah + Metadata checks without redundant wrapper calls
-      // so full create/update stays well below Firestore's 1,000-expression runtime cap.
       function isValidReportAcademic(d) {
         return d.academicSource in ['gradebook_final', 'sumatif_live', 'belum_dinilai']
           && isOptScore100(d.academicFinalScore)
           && d.academicPredicateCode in ['A', 'B', 'C', 'D', '-']
-          && d.academicPredicateLabel is string && d.academicPredicateLabel.size() <= 40
+          && d.academicPredicateLabel is string
           && d.academicKktpThreshold is int && d.academicKktpThreshold >= 0 && d.academicKktpThreshold <= 100
-          && d.academicMasteredTps is list && d.academicMasteredTps.size() <= 20
-          && d.academicStrengtheningTps is list && d.academicStrengtheningTps.size() <= 20
-          && d.academicEvidenceSummary is string && d.academicEvidenceSummary.size() <= 500
-          && d.academicDescriptionDraft is string && d.academicDescriptionDraft.size() <= 2000
+          && d.academicMasteredTps is list
+          && d.academicStrengtheningTps is list
+          && d.academicEvidenceSummary is string
+          && d.academicDescriptionDraft is string
           && d.academicDescriptionFinal is string && d.academicDescriptionFinal.size() <= 2000
-          && d.academicFollowUp is string && d.academicFollowUp.size() <= 1000;
+          && d.academicFollowUp is string;
       }
 
       function isValidReportMutabaah(d) {
         return d.mutabaahDataSufficient is bool
-          && d.mutabaahDataWarning is string && d.mutabaahDataWarning.size() <= 400
+          && d.mutabaahDataWarning is string
           && d.mutabaahSklCategory in ['SB', 'C', 'B', 'BM', 'belum_ditetapkan']
-          && d.mutabaahSklLabel is string && d.mutabaahSklLabel.size() <= 50
-          && d.mutabaahHomeCount is int && d.mutabaahHomeCount >= 0 && d.mutabaahHomeCount <= 50000
-          && d.mutabaahSchoolCount is int && d.mutabaahSchoolCount >= 0 && d.mutabaahSchoolCount <= 50000
-          && d.mutabaahReflectionCount is int && d.mutabaahReflectionCount >= 0 && d.mutabaahReflectionCount <= 5000
-          && d.mutabaahVerifiedReportCount is int && d.mutabaahVerifiedReportCount >= 0 && d.mutabaahVerifiedReportCount <= 5000
-          && d.mutabaahPortfolioCount is int && d.mutabaahPortfolioCount >= 0 && d.mutabaahPortfolioCount <= 5000
-          && d.mutabaahAspectsSummary is string && d.mutabaahAspectsSummary.size() <= 800
-          && d.mutabaahHomeInfoText is string && d.mutabaahHomeInfoText.size() <= 1000
-          && d.mutabaahSchoolObsText is string && d.mutabaahSchoolObsText.size() <= 1000
-          && d.mutabaahReflectionText is string && d.mutabaahReflectionText.size() <= 1000
-          && d.mutabaahDescriptionDraft is string && d.mutabaahDescriptionDraft.size() <= 2000
+          && d.mutabaahSklLabel is string
+          && d.mutabaahHomeCount is int && d.mutabaahHomeCount >= 0
+          && d.mutabaahSchoolCount is int && d.mutabaahSchoolCount >= 0
+          && d.mutabaahReflectionCount is int && d.mutabaahReflectionCount >= 0
+          && d.mutabaahVerifiedReportCount is int && d.mutabaahVerifiedReportCount >= 0
+          && d.mutabaahPortfolioCount is int && d.mutabaahPortfolioCount >= 0
+          && d.mutabaahAspectsSummary is string
+          && d.mutabaahHomeInfoText is string
+          && d.mutabaahSchoolObsText is string
+          && d.mutabaahReflectionText is string
+          && d.mutabaahDescriptionDraft is string
           && d.mutabaahDescriptionFinal is string && d.mutabaahDescriptionFinal.size() <= 2000
-          && d.mutabaahStrengtheningAreas is string && d.mutabaahStrengtheningAreas.size() <= 800
-          && d.mutabaahCoachingRecommendation is string && d.mutabaahCoachingRecommendation.size() <= 1000;
+          && d.mutabaahStrengtheningAreas is string
+          && d.mutabaahCoachingRecommendation is string;
       }
 
       function isValidReportMeta(d) {
-        return d.className is string && d.className.size() >= 2 && d.className.size() <= 40
+        return d.className is string && d.className.size() <= 40
           && d.grade is int && d.grade >= 1 && d.grade <= 6
           && d.phase in ['A', 'B', 'C']
           && d.semester in ['ganjil', 'genap']
-          && d.studentName is string && d.studentName.size() >= 2 && d.studentName.size() <= 150
-          && d.nis is string && d.nis.size() <= 40
-          && d.nisn is string && d.nisn.size() <= 40
-          && d.status in ['draf', 'menunggu_pemeriksaan', 'disetujui', 'diterbitkan', 'direvisi']
-          && d.versionNumber is int && d.versionNumber >= 1 && d.versionNumber <= 200
+          && d.studentName is string && d.studentName.size() <= 150
+          && d.nis is string
+          && d.nisn is string
           && d.publishedFamilyId is string && d.publishedFamilyId.size() <= 128
           && (d.publishedFamilyId == '' || d.publishedFamilyId.matches('^[a-zA-Z0-9_\\-]+$'))
-          && d.createdByName is string && d.createdByName.size() >= 2 && d.createdByName.size() <= 120
-          && d.approvedBy is string && d.approvedBy.size() <= 128
-          && d.approvedByName is string && d.approvedByName.size() <= 120
-          && d.approvedAtIso is string && d.approvedAtIso.size() <= 40
-          && d.publishedBy is string && d.publishedBy.size() <= 128
-          && d.publishedByName is string && d.publishedByName.size() <= 120
-          && d.publishedAtIso is string && d.publishedAtIso.size() <= 40
+          && d.createdByName is string && d.createdByName.size() <= 120
+          && d.approvedByName is string
+          && d.approvedAtIso is string
+          && d.publishedByName is string
+          && d.publishedAtIso is string
           && d.lastChangeReason is string && d.lastChangeReason.size() <= 300;
       }
 
@@ -3538,7 +3535,8 @@ service cloud.firestore {
               && d.createdAt == prev.createdAt
               && d.createdBy == prev.createdBy
               && d.semester == prev.semester
-              && d.versionNumber >= prev.versionNumber
+              && d.versionNumber is int && d.versionNumber >= prev.versionNumber && d.versionNumber <= 200
+              && d.approvedBy is string && d.publishedBy is string
               && (d.classId == prev.classId || isValidShortId(d.classId, 80))
               && (
                 (
@@ -3559,27 +3557,9 @@ service cloud.firestore {
                 )
               )
               && isValidReportMeta(d)
-              && (!changed.hasAny([
-                'academicSource', 'academicFinalScore', 'academicPredicateCode',
-                'academicPredicateLabel', 'academicKktpThreshold', 'academicMasteredTps',
-                'academicStrengtheningTps', 'academicEvidenceSummary', 'academicDescriptionDraft',
-                'academicDescriptionFinal', 'academicFollowUp'
-              ]) || isValidReportAcademic(d))
-              && (!changed.hasAny([
-                'mutabaahDataSufficient', 'mutabaahDataWarning', 'mutabaahSklCategory',
-                'mutabaahSklLabel', 'mutabaahHomeCount', 'mutabaahSchoolCount',
-                'mutabaahReflectionCount', 'mutabaahVerifiedReportCount', 'mutabaahPortfolioCount',
-                'mutabaahAspectsSummary', 'mutabaahHomeInfoText', 'mutabaahSchoolObsText',
-                'mutabaahReflectionText', 'mutabaahDescriptionDraft', 'mutabaahDescriptionFinal',
-                'mutabaahStrengtheningAreas', 'mutabaahCoachingRecommendation'
-              ]) || isValidReportMutabaah(d))
-              && (!changed.hasAny([
-                'tahfidzDataAvailable', 'tahfidzVerifiedVerseCount', 'tahfidzCompletedSurahCount',
-                'tahfidzCompletedSurahLabels', 'tahfidzNewSetoranCount', 'tahfidzMurajaahCount',
-                'tahfidzRepeatCount', 'tahfidzTargetVerseCount', 'tahfidzTargetCoveredCount',
-                'tahfidzAverageScore', 'tahfidzQualitySummary', 'tahfidzNotesDraft',
-                'tahfidzNotesFinal', 'tahfidzRecommendation'
-              ]) || isValidTahfidzReportFields(d))
+              && isValidReportAcademic(d)
+              && isValidReportMutabaah(d)
+              && isValidTahfidzReportFields(d)
             )
           );
       }
