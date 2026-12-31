@@ -78,6 +78,68 @@ export function getFamilyGoogleStatus(
   return 'unlinked';
 }
 
+export function validateFamilyGoogleEmailChange(params: {
+  familyId: string;
+  currentEmail?: string;
+  nextEmail: string;
+  existingAccounts: Array<Pick<FamilyAccount, 'id' | 'isActive' | 'linkedGoogleEmail'>>;
+  allowEmpty?: boolean;
+}): { valid: boolean; normalizedEmail: string; error?: string; mode: 'link' | 'replace' | 'unlink' } {
+  const prev = normalizeGoogleEmail(params.currentEmail || '');
+  const next = normalizeGoogleEmail(params.nextEmail || '');
+
+  if (!next) {
+    if (params.allowEmpty) {
+      return { valid: true, normalizedEmail: '', mode: 'unlink' };
+    }
+    return {
+      valid: false,
+      normalizedEmail: '',
+      mode: prev ? 'replace' : 'link',
+      error: prev ? 'Masukkan email Google baru terlebih dahulu.' : 'Masukkan email Google wali terlebih dahulu.',
+    };
+  }
+
+  if (!isValidGoogleEmail(next)) {
+    return {
+      valid: false,
+      normalizedEmail: next,
+      mode: prev ? 'replace' : 'link',
+      error: 'Format email Google wali tidak valid.',
+    };
+  }
+
+  if (prev && next === prev) {
+    return {
+      valid: false,
+      normalizedEmail: next,
+      mode: 'replace',
+      error: 'Email Google baru sama dengan email yang sedang aktif.',
+    };
+  }
+
+  const duplicate = params.existingAccounts.some(
+    (acc) =>
+      acc.id !== params.familyId &&
+      acc.isActive &&
+      normalizeGoogleEmail(acc.linkedGoogleEmail || '') === next
+  );
+  if (duplicate) {
+    return {
+      valid: false,
+      normalizedEmail: next,
+      mode: prev ? 'replace' : 'link',
+      error: `Email ${next} sudah tertaut ke akun keluarga aktif lain.`,
+    };
+  }
+
+  return {
+    valid: true,
+    normalizedEmail: next,
+    mode: prev ? 'replace' : 'link',
+  };
+}
+
 export const DEFAULT_RELATIONSHIP_LABELS = [
   'Orang Tua / Wali',
   'Ayah',

@@ -643,9 +643,11 @@ export async function updateFamilyGoogleEmail(params: {
   const prevEmail = normalizeGoogleEmail(family.linkedGoogleEmail || '');
   const cleanReason =
     reason.trim().slice(0, 250) ||
-    (cleanEmail
-      ? 'Menautkan email Google untuk login Portal Orang Tua'
-      : 'Melepas tautan email Google wali');
+    (!cleanEmail
+      ? 'Melepas tautan email Google wali'
+      : prevEmail && cleanEmail !== prevEmail
+        ? 'Mengganti email Google untuk login Portal Orang Tua'
+        : 'Menautkan email Google untuk login Portal Orang Tua');
   const docPath = `${familyAccountsCol(schoolId)}/${family.id}`;
   const emailChanged = cleanEmail !== prevEmail;
 

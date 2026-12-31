@@ -180,8 +180,8 @@ service cloud.firestore {
     function isValidAcademicYear(data) {
       return isValidShortId(data.schoolId, 80)
         && data.name is string && data.name.size() == 9 && data.name.matches('^[0-9]{4}/[0-9]{4}$')
-        && isIsoDate($1)
-        && isIsoDate($1)
+        && isIsoDate(data.startDate)
+        && isIsoDate(data.endDate)
         && data.startDate < data.endDate
         && isSem(data.activeSemester)
         && data.curriculumType is string && data.curriculumType.size() >= 2 && data.curriculumType.size() <= 80
@@ -197,7 +197,7 @@ service cloud.firestore {
         && isValidShortId(data.academicYearId, 80)
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
         && data.category in ['kurikulum', 'jurnal', 'asesmen', 'tahfidz', 'administrasi']
-        && isIsoDate($1)
+        && isIsoDate(data.dueDate)
         && data.status in ['pending', 'completed']
         && isOptionalString(data, 'notes', 400)
         && isOptionalId(data, 'clientTxId', 80)
@@ -355,7 +355,7 @@ service cloud.firestore {
       // /schools/{schoolId}/adminTasks/{taskId}
       // ----------------------------------------------------------------
       match /adminTasks/{taskId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, taskId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -456,7 +456,7 @@ service cloud.firestore {
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
           && data.status in ['active', 'promoted', 'retained', 'graduated', 'transferred', 'inactive']
-          && isIsoDate($1)
+          && isIsoDate(data.enrolledAt)
           && isOptionalString(data, 'notes', 300)
           && hasAuditMeta(data);
       }
@@ -465,7 +465,7 @@ service cloud.firestore {
       // /schools/{schoolId}/classes/{classId}
       // ----------------------------------------------------------------
       match /classes/{classId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, classId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -502,7 +502,7 @@ service cloud.firestore {
       // /schools/{schoolId}/students/{studentId}
       // ----------------------------------------------------------------
       match /students/{studentId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, studentId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -543,7 +543,7 @@ service cloud.firestore {
       // /schools/{schoolId}/enrollments/{enrollmentId}
       // ----------------------------------------------------------------
       match /enrollments/{enrollmentId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, enrollmentId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -659,7 +659,7 @@ service cloud.firestore {
       // /schools/{schoolId}/curriculumItems/{itemId}
       // ----------------------------------------------------------------
       match /curriculumItems/{itemId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, itemId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
@@ -689,7 +689,7 @@ service cloud.firestore {
       // /schools/{schoolId}/learningObjectives/{tpId}
       // ----------------------------------------------------------------
       match /learningObjectives/{tpId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, tpId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
@@ -721,7 +721,7 @@ service cloud.firestore {
       // /schools/{schoolId}/materials/{materialId}
       // ----------------------------------------------------------------
       match /materials/{materialId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, materialId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
@@ -752,7 +752,7 @@ service cloud.firestore {
       // /schools/{schoolId}/learningPlans/{planId} (Prota & Prosem)
       // ----------------------------------------------------------------
       match /learningPlans/{planId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, planId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
@@ -788,8 +788,8 @@ service cloud.firestore {
           && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
           && data.category in ['efektif', 'asesmen', 'libur', 'kegiatan', 'keagamaan', 'rapor']
           && isSem(data.semester)
-          && isIsoDate($1)
-          && isIsoDate($1)
+          && isIsoDate(data.startDate)
+          && isIsoDate(data.endDate)
           && data.startDate <= data.endDate
           && data.affectsTeaching is bool
           && isOptionalString(data, 'notes', 400)
@@ -851,7 +851,7 @@ service cloud.firestore {
       // /schools/{schoolId}/academicEvents/{eventId}
       // ----------------------------------------------------------------
       match /academicEvents/{eventId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, eventId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
@@ -882,7 +882,7 @@ service cloud.firestore {
       // /schools/{schoolId}/teachingSchedules/{scheduleId}
       // ----------------------------------------------------------------
       match /teachingSchedules/{scheduleId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, scheduleId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
@@ -914,7 +914,7 @@ service cloud.firestore {
       // /schools/{schoolId}/lessonModules/{moduleId}
       // ----------------------------------------------------------------
       match /lessonModules/{moduleId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, moduleId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
@@ -962,7 +962,7 @@ service cloud.firestore {
       function isValidTeachingJournal(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && isIsoDate($1)
+          && isIsoDate(data.date)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
@@ -1018,7 +1018,7 @@ service cloud.firestore {
           && isPhase(data.phase)
           && isSem(data.semester)
           && isValidShortId(data.learningObjectiveId, 80)
-          && isIsoDate($1)
+          && isIsoDate(data.date)
           && data.maxScore is int && data.maxScore >= 1 && data.maxScore <= 100
           && data.kktpScore is int && data.kktpScore >= 0 && data.kktpScore <= data.maxScore
           && data.weight is int && data.weight >= 1 && data.weight <= 100
@@ -1073,7 +1073,7 @@ service cloud.firestore {
       // /schools/{schoolId}/teachingJournals/{journalId}
       // ----------------------------------------------------------------
       match /teachingJournals/{journalId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, journalId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1120,7 +1120,7 @@ service cloud.firestore {
       // /schools/{schoolId}/questionBank/{questionId}
       // ----------------------------------------------------------------
       match /questionBank/{questionId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, questionId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1166,7 +1166,7 @@ service cloud.firestore {
       // /schools/{schoolId}/assessments/{assessmentId}
       // ----------------------------------------------------------------
       match /assessments/{assessmentId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, assessmentId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1260,7 +1260,7 @@ service cloud.firestore {
       // /schools/{schoolId}/scoreHistory/{historyId} (Append-only)
       // ----------------------------------------------------------------
       match /scoreHistory/{historyId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, historyId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1300,7 +1300,7 @@ service cloud.firestore {
           && data.startVerse is int && data.startVerse >= 1 && data.startVerse <= 286
           && data.endVerse is int && data.endVerse >= data.startVerse && data.endVerse <= 286
           && data.verseCount is int && data.verseCount == (data.endVerse - data.startVerse + 1)
-          && (!('dueDate' in data) || data.dueDate == '' || (isIsoDate($1)))
+          && (!('dueDate' in data) || data.dueDate == '' || (isIsoDate(data.dueDate)))
           && isOptionalString(data, 'notes', 400)
           && isOptionalString(data, 'programId', 60)
           && (!('juzNumber' in data) || data.juzNumber == null || (data.juzNumber is int && data.juzNumber >= 1 && data.juzNumber <= 30))
@@ -1331,7 +1331,7 @@ service cloud.firestore {
           && isPhase(data.phase)
           && isSem(data.semester)
           && isOptionalId(data, 'targetId', 80)
-          && isIsoDate($1)
+          && isIsoDate(data.date)
           && data.entryType in ['setoran', 'murajaah']
           && data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114
           && data.surahName is string && data.surahName.size() >= 2 && data.surahName.size() <= 60
@@ -1549,7 +1549,7 @@ service cloud.firestore {
           && data.semester in ['ganjil', 'genap', 'tahunan']
           && data.gradeScope is string && data.gradeScope.size() >= 1 && data.gradeScope.size() <= 40
           && isOptionalString(data, 'documentNumber', 80)
-          && (!('documentDate' in data) || data.documentDate == '' || (isIsoDate($1)))
+          && (!('documentDate' in data) || data.documentDate == '' || (isIsoDate(data.documentDate)))
           && data.storageType in ['external_link', 'physical_archive']
           && isOptionalHttpUrl(data, 'fileUrl', 500)
           && isOptionalString(data, 'fileFormat', 20)
@@ -1562,7 +1562,7 @@ service cloud.firestore {
       // /schools/{schoolId}/documentArchives/{docId}
       // ----------------------------------------------------------------
       match /documentArchives/{docId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, docId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1609,7 +1609,7 @@ service cloud.firestore {
       function isValidAttendanceSession(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && isIsoDate($1)
+          && isIsoDate(data.date)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
@@ -1634,7 +1634,7 @@ service cloud.firestore {
       // /schools/{schoolId}/attendanceSessions/{sessionId}
       // ----------------------------------------------------------------
       match /attendanceSessions/{sessionId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, sessionId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1714,7 +1714,7 @@ service cloud.firestore {
           && isValidAttitudeAspectCode(data.aspectCode)
           && isValidShortId(data.indicatorId, 128)
           && data.indicatorText is string && data.indicatorText.size() >= 3 && data.indicatorText.size() <= 300
-          && isIsoDate($1)
+          && isIsoDate(data.observationDate)
           && data.observationType in ['observasi_langsung', 'pembiasaan', 'pembelajaran', 'kelompok', 'keagamaan', 'refleksi_diri']
           && data.context is string && data.context.size() <= 250
           && data.factualEvidence is string && data.factualEvidence.size() <= 1000
@@ -1763,7 +1763,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/attitudeIndicators/{indicatorId}
       match /attitudeIndicators/{indicatorId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, indicatorId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1804,7 +1804,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/attitudeObservations/{observationId}
       match /attitudeObservations/{observationId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, observationId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1852,7 +1852,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/attitudeAssessments/{assessmentId}
       match /attitudeAssessments/{assessmentId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, assessmentId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1897,7 +1897,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/attitudeDescriptions/{descriptionId}
       match /attitudeDescriptions/{descriptionId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, descriptionId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -1992,7 +1992,7 @@ service cloud.firestore {
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
-          && isIsoDate($1)
+          && isIsoDate(data.date)
           && data.hadirCount is int && data.hadirCount >= 0 && data.hadirCount <= 366
           && data.sakitCount is int && data.sakitCount >= 0 && data.sakitCount <= 366
           && data.izinCount is int && data.izinCount >= 0 && data.izinCount <= 366
@@ -2015,7 +2015,7 @@ service cloud.firestore {
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
           && data.activityName is string && data.activityName.size() >= 2 && data.activityName.size() <= 120
-          && isIsoDate($1)
+          && isIsoDate(data.date)
           && data.participationStatus in ['rutin', 'sering', 'mulai', 'perlu_bimbingan', 'btd']
           && data.frequency is int && data.frequency >= 0 && data.frequency <= 366
           && isValidOptionalRubricScore(data.qualityScore)
@@ -2027,7 +2027,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradeImportBatches/{batchId}
       match /gradeImportBatches/{batchId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, batchId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2069,7 +2069,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradeImportErrors/{errorId} (Append-only)
       match /gradeImportErrors/{errorId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, errorId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2092,7 +2092,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/disciplineRecords/{recordId}
       match /disciplineRecords/{recordId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, recordId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2138,7 +2138,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/habituationRecords/{recordId}
       match /habituationRecords/{recordId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, recordId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2296,7 +2296,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradebookWeightConfigs/{configId}
       match /gradebookWeightConfigs/{configId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, configId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2344,7 +2344,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradebookExemptions/{exemptionId}
       match /gradebookExemptions/{exemptionId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, exemptionId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2389,7 +2389,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradebookFinalReports/{reportId} (Terminal Lock on 'finalized')
       match /gradebookFinalReports/{reportId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, reportId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2465,7 +2465,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradebookChangeLogs/{logId} (Immutable Append-Only)
       match /gradebookChangeLogs/{logId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, logId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2513,7 +2513,7 @@ service cloud.firestore {
           && isPhase(data.phase)
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
-          && isIsoDate($1)
+          && isIsoDate(data.date)
           && isValidShortId(data.indicatorId, 128)
           && data.indicatorLabel is string && data.indicatorLabel.size() >= 3 && data.indicatorLabel.size() <= 120
           && data.indicatorCategory in ['ibadah', 'alquran', 'doa_zikir', 'akhlak', 'sosial', 'lingkungan', 'kepemimpinan']
@@ -2544,7 +2544,7 @@ service cloud.firestore {
           && isValidShortId(data.classId, 80)
           && isValidShortId(data.indicatorId, 128)
           && data.indicatorLabel is string && data.indicatorLabel.size() >= 3 && data.indicatorLabel.size() <= 120
-          && isIsoDate($1)
+          && isIsoDate(data.date)
           && data.action in ['create', 'edit', 'move_correct', 'soft_delete', 'restore']
           && data.previousValue is string && data.previousValue.size() <= 500
           && data.newValue is string && data.newValue.size() <= 500
@@ -2685,7 +2685,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahChangeLogs/{logId} (Immutable Append-Only Audit Trail)
       match /mutabaahChangeLogs/{logId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, logId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -2722,8 +2722,8 @@ service cloud.firestore {
           && isPhase(data.phase)
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
-          && isIsoDate($1)
-          && isIsoDate($1)
+          && isIsoDate(data.weekStart)
+          && isIsoDate(data.weekEnd)
           && data.weekStart <= data.weekEnd
           && data.channel in ['KARTU_CETAK', 'PORTAL_ORANG_TUA']
           && data.status in ['draft', 'masuk', 'perlu_klarifikasi', 'terverifikasi']
@@ -3002,7 +3002,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/familyLinkLogs/{logId} (Immutable append-only; Admin-only create)
       match /familyLinkLogs/{logId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, logId);
         allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
@@ -3028,7 +3028,7 @@ service cloud.firestore {
       // Mutaba'ah Digital PAI — Stage 4: Refleksi, SKL, Tindak Lanjut & Portofolio
       // ----------------------------------------------------------------
       function isIsoDateStr(v) {
-        return isIsoDate($1);
+        return isIsoDate(v);
       }
 
       function isOptIsoDateStr(v) {
@@ -3170,7 +3170,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahReflections/{reflectionId}
       match /mutabaahReflections/{reflectionId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, reflectionId);
         allow list: if isSchoolDoc(schoolId);
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(reflectionId)
@@ -3203,7 +3203,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahSklAssessments/{assessmentId}
       match /mutabaahSklAssessments/{assessmentId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, assessmentId);
         allow list: if isSchoolDoc(schoolId);
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(assessmentId)
@@ -3255,7 +3255,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahFollowUps/{followUpId}
       match /mutabaahFollowUps/{followUpId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, followUpId);
         allow list: if isSchoolDoc(schoolId);
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(followUpId)
@@ -3286,7 +3286,7 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahPortfolioItems/{itemId} (No hard delete — archive instead)
       match /mutabaahPortfolioItems/{itemId} {
-        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow get: if canGetSchoolDoc(schoolId, itemId);
         allow list: if isSchoolDoc(schoolId);
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(itemId)

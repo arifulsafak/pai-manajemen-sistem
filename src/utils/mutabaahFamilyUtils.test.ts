@@ -11,6 +11,7 @@ import {
   normalizeFamilyCode,
   normalizeGoogleEmail,
   validateCreateFamilyAccountForm,
+  validateFamilyGoogleEmailChange,
   validateTransferChildRequest,
 } from './mutabaahFamilyUtils';
 import { makeMutabaahHomeReportId } from './mutabaahHomeUtils';
@@ -430,5 +431,78 @@ test('validateCreateFamilyAccountForm rejects invalid and duplicate active Googl
     existingLinks: links,
   });
   assert.equal(reuseInactive.valid, true);
+});
+
+test('validateFamilyGoogleEmailChange supports link, replace, unlink, and blocks invalid/unchanged/duplicate emails', () => {
+  const famA: FamilyAccount = {
+    ...makeFam('KEL-300', ['s1'], true),
+    linkedGoogleEmail: 'lama@gmail.com',
+    linkedAuthUid: 'uid-lama',
+  };
+  const famB: FamilyAccount = {
+    ...makeFam('KEL-301', ['s2'], true),
+    linkedGoogleEmail: 'keluarga.b@gmail.com',
+  };
+  const famInactive: FamilyAccount = {
+    ...makeFam('KEL-302', ['s3'], false),
+    linkedGoogleEmail: 'nonaktif@gmail.com',
+  };
+  const accounts = [famA, famB, famInactive];
+
+  const replaceOk = validateFamilyGoogleEmailChange({
+    familyId: famA.id,
+    currentEmail: famA.linkedGoogleEmail,
+    nextEmail: ' BARU@GMAIL.COM ',
+    existingAccounts: accounts,
+  });
+  assert.equal(replaceOk.valid, true);
+  assert.equal(replaceOk.mode, 'replace');
+  assert.equal(replaceOk.normalizedEmail, 'baru@gmail.com');
+
+  const sameEmail = validateFamilyGoogleEmailChange({
+    familyId: famA.id,
+    currentEmail: famA.linkedGoogleEmail,
+    nextEmail: 'LAMA@gmail.com',
+    existingAccounts: accounts,
+  });
+  assert.equal(sameEmail.valid, false);
+  assert.ok(sameEmail.error?.includes('sama'));
+
+  const dupActive = validateFamilyGoogleEmailChange({
+    familyId: famA.id,
+    currentEmail: famA.linkedGoogleEmail,
+    nextEmail: 'keluarga.b@gmail.com',
+    existingAccounts: accounts,
+  });
+  assert.equal(dupActive.valid, false);
+  assert.ok(dupActive.error?.includes('tertaut'));
+
+  const emptyDenied = validateFamilyGoogleEmailChange({
+    familyId: famA.id,
+    currentEmail: famA.linkedGoogleEmail,
+    nextEmail: '   ',
+    existingAccounts: accounts,
+  });
+  assert.equal(emptyDenied.valid, false);
+
+  const unlinkOk = validateFamilyGoogleEmailChange({
+    familyId: famA.id,
+    currentEmail: famA.linkedGoogleEmail,
+    nextEmail: '',
+    existingAccounts: accounts,
+    allowEmpty: true,
+  });
+  assert.equal(unlinkOk.valid, true);
+  assert.equal(unlinkOk.mode, 'unlink');
+  assert.equal(unlinkOk.normalizedEmail, '');
+
+  const linkFromEmpty = validateFamilyGoogleEmailChange({
+    familyId: 'fam-new',
+    currentEmail: '',
+    nextEmail: 'nonaktif@gmail.com',
+    existingAccounts: accounts,
+  });
+  assert.equal(linkFromEmpty.valid, true);
+  assert.equal(linkFromEmpty.mode, 'link');
 });
 

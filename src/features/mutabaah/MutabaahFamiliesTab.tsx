@@ -29,6 +29,7 @@ import {
   getFamilyGoogleStatus,
   normalizeFamilyCode,
   validateCreateFamilyAccountForm,
+  validateFamilyGoogleEmailChange,
   validateTransferChildRequest,
 } from '../../utils/mutabaahFamilyUtils';
 import { HOME_CHANNEL_LABELS, HOME_REPORT_STATUS_META } from '../../utils/mutabaahHomeUtils';
@@ -156,7 +157,7 @@ export function MutabaahFamiliesTab({
     | { type: 'transfer'; familyId: string; linkId: string }
     | { type: 'toggle-active'; familyId: string; nextActive: boolean }
     | { type: 'pin-reset'; familyId: string }
-    | { type: 'google-email'; familyId: string }
+    | { type: 'google-email'; familyId: string; confirmUnlink?: boolean }
   >(null);
   const [actionStudentId, setActionStudentId] = useState('');
   const [actionTargetFamilyId, setActionTargetFamilyId] = useState('');
@@ -463,33 +464,48 @@ export function MutabaahFamiliesTab({
 
   async function handleConfirmGoogleEmail(family: FamilyAccount) {
     setActionError('');
-    const normalized = actionGoogleEmail.trim().toLowerCase();
-    if (normalized && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-      setActionError('Format email Google wali tidak valid.');
-      return;
-    }
-    if (
-      normalized &&
-      familyAccounts.some(
-        (acc) =>
-          acc.id !== family.id &&
-          acc.isActive &&
-          (acc.linkedGoogleEmail || '').trim().toLowerCase() === normalized
-      )
-    ) {
-      setActionError(`Email ${normalized} sudah tertaut ke akun keluarga aktif lain.`);
+    const result = validateFamilyGoogleEmailChange({
+      familyId: family.id,
+      currentEmail: family.linkedGoogleEmail,
+      nextEmail: actionGoogleEmail,
+      existingAccounts: familyAccounts,
+      allowEmpty: false,
+    });
+    if (!result.valid) {
+      setActionError(result.error || 'Email Google wali tidak valid.');
       return;
     }
     setBusy(true);
     try {
       await onUpdateGoogleEmail({
         family,
-        linkedGoogleEmail: normalized,
-        reason: actionReason || (normalized ? 'Penautan email Google wali' : 'Pelepasan email Google wali'),
+        linkedGoogleEmail: result.normalizedEmail,
+        reason:
+          actionReason.trim() ||
+          (result.mode === 'replace'
+            ? 'Penggantian email Google wali'
+            : 'Penautan email Google wali'),
       });
       closeActionPanel();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal memperbarui email Google wali.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUnlinkGoogleEmail(family: FamilyAccount) {
+    setActionError('');
+    setBusy(true);
+    try {
+      await onUpdateGoogleEmail({
+        family,
+        linkedGoogleEmail: '',
+        reason: actionReason.trim() || 'Pelepasan tautan email Google wali',
+      });
+      closeActionPanel();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal melepas tautan email Google wali.');
     } finally {
       setBusy(false);
     }
@@ -588,7 +604,7 @@ export function MutabaahFamiliesTab({
 
           {!isAdmin && (
             <p className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
-              Mode baca untuk Guru PAI. Pembuatan akun, penautan/pelepasan anak, pemindahan wali, penonaktifan, dan permintaan reset PIN hanya dapat dilakukan oleh Admin.
+              Mode baca untuk Guru PAI. Pembuatan akun, penautan/penggantian email Google, penautan/pelepasan anak, pemindahan wali, penonaktifan, dan permintaan reset PIN hanya dapat dilakukan oleh Admin.
             </p>
           )}
 
@@ -895,15 +911,19 @@ export function MutabaahFamiliesTab({
                             <button
                               type="button"
                               onClick={() => {
-                                setActionPanel({ type: 'google-email', familyId: acc.id });
-                                setActionGoogleEmail(acc.linkedGoogleEmail || '');
+                                setActionPanel({
+                                  type: 'google-email',
+                                  familyId: acc.id,
+                                  confirmUnlink: false,
+                                });
+                                setActionGoogleEmail('');
                                 setActionReason('');
                                 setActionError('');
                               }}
                               className="inline-flex items-center gap-1 rounded-lg border border-toska-200 bg-toska-50 px-2.5 py-1.5 text-xs font-semibold text-toska-800 hover:bg-toska-100"
                             >
                               <Mail className="h-3.5 w-3.5" />
-                              Email Google
+                              {acc.linkedGoogleEmail ? 'Ganti Email' : 'Tautkan Email'}
                             </button>
                             <button
                               type="button"
@@ -1215,44 +1235,141 @@ export function MutabaahFamiliesTab({
                     )}
 
                     {isPanelForFamily && actionPanel?.type === 'google-email' && (
-                      <div className="rounded-xl border border-toska-200 bg-toska-50/50 p-3.5 space-y-2.5 text-xs">
-                        <p className="font-bold text-toska-950">
-                          Kelola Email Google Login Portal — {acc.familyCode}
-                        </p>
-                        <p className="text-toska-900 leading-relaxed">
-                          Wali murid yang masuk menggunakan email Google ini akan diarahkan ke Portal Orang Tua khusus untuk anak yang terhubung pada {acc.familyCode}. Mengubah atau mengosongkan email akan melepaskan ikatan login perangkat sebelumnya.
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input
-                            type="email"
-                            value={actionGoogleEmail}
-                            onChange={(e) => setActionGoogleEmail(e.target.value)}
-                            maxLength={200}
-                            placeholder="wali.murid@gmail.com (kosongkan untuk melepas)"
-                            className="w-full rounded-lg border border-toska-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                          />
-                          <input
-                            type="text"
-                            value={actionReason}
-                            onChange={(e) => setActionReason(e.target.value)}
-                            placeholder="Catatan / alasan perubahan (opsional)..."
-                            className="w-full rounded-lg border border-toska-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                          />
+                      <div className="rounded-xl border border-toska-200 bg-toska-50/50 p-3.5 space-y-3 text-xs">
+                        <div className="space-y-1">
+                          <p className="font-bold text-toska-950">
+                            {acc.linkedGoogleEmail
+                              ? `Ganti Email Google Login Portal — ${acc.familyCode}`
+                              : `Tautkan Email Google Login Portal — ${acc.familyCode}`}
+                          </p>
+                          {acc.linkedGoogleEmail ? (
+                            <p className="text-toska-900 leading-relaxed">
+                              Email aktif saat ini:{' '}
+                              <span className="font-mono font-semibold text-toska-950">
+                                {acc.linkedGoogleEmail}
+                              </span>{' '}
+                              (
+                              {acc.linkedAuthUid
+                                ? 'sudah terikat akun Google'
+                                : 'menunggu login pertama'}
+                              ). Mengganti email akan langsung mencabut akses akun Google lama dan melepaskan ikatan login sebelumnya agar email baru dapat login ulang secara mandiri.
+                            </p>
+                          ) : (
+                            <p className="text-toska-900 leading-relaxed">
+                              Wali murid yang masuk menggunakan email Google ini akan diarahkan ke Portal Orang Tua khusus untuk anak yang terhubung pada {acc.familyCode}.
+                            </p>
+                          )}
                         </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <label className="space-y-1">
+                            <span className="block text-[11px] font-semibold text-toska-900">
+                              {acc.linkedGoogleEmail ? 'Email Google Baru' : 'Email Google Wali'}
+                            </span>
+                            <input
+                              type="email"
+                              value={actionGoogleEmail}
+                              onChange={(e) => setActionGoogleEmail(e.target.value)}
+                              maxLength={200}
+                              placeholder={
+                                acc.linkedGoogleEmail
+                                  ? 'email.baru@gmail.com'
+                                  : 'wali.murid@gmail.com'
+                              }
+                              className="w-full rounded-lg border border-toska-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="block text-[11px] font-semibold text-toska-900">
+                              Alasan Perubahan (opsional)
+                            </span>
+                            <input
+                              type="text"
+                              value={actionReason}
+                              onChange={(e) => setActionReason(e.target.value)}
+                              placeholder={
+                                acc.linkedGoogleEmail
+                                  ? 'Mis. ganti HP / email lama tidak aktif...'
+                                  : 'Catatan penautan email...'
+                              }
+                              className="w-full rounded-lg border border-toska-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                            />
+                          </label>
+                        </div>
+
                         {actionError && <p className="font-medium text-red-700">{actionError}</p>}
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleConfirmGoogleEmail(acc)}
-                            className="rounded-lg bg-toska-600 px-3 py-1.5 font-semibold text-white hover:bg-toska-700 disabled:opacity-60"
-                          >
-                            Simpan Email Google
-                          </button>
-                          <button type="button" onClick={closeActionPanel} className="px-2.5 py-1.5 text-slate-600">
-                            Batal
-                          </button>
-                        </div>
+
+                        {actionPanel.confirmUnlink && acc.linkedGoogleEmail ? (
+                          <div className="rounded-lg border border-red-200 bg-red-50/80 p-3 space-y-2">
+                            <p className="text-red-900">
+                              Lepas tautan email{' '}
+                              <span className="font-mono font-semibold">
+                                {acc.linkedGoogleEmail}
+                              </span>{' '}
+                              dari {acc.familyCode}? Akses login Google wali saat ini akan langsung dicabut.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleUnlinkGoogleEmail(acc)}
+                                className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                              >
+                                Ya, Lepas Tautan
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  setActionPanel({
+                                    type: 'google-email',
+                                    familyId: acc.id,
+                                    confirmUnlink: false,
+                                  })
+                                }
+                                className="px-2.5 py-1.5 text-slate-700"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy || !actionGoogleEmail.trim()}
+                                onClick={() => void handleConfirmGoogleEmail(acc)}
+                                className="rounded-lg bg-toska-600 px-3 py-1.5 font-semibold text-white hover:bg-toska-700 disabled:opacity-60"
+                              >
+                                {acc.linkedGoogleEmail ? 'Simpan Email Baru' : 'Tautkan Email'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={closeActionPanel}
+                                className="px-2.5 py-1.5 text-slate-600"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                            {acc.linkedGoogleEmail && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  setActionPanel({
+                                    type: 'google-email',
+                                    familyId: acc.id,
+                                    confirmUnlink: true,
+                                  })
+                                }
+                                className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                              >
+                                Lepas Tautan Email
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 

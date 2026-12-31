@@ -1012,22 +1012,32 @@ export function MutabaahPage({
     reason: string;
   }) {
     if (!user || !profile) return;
+    const prevEmail = (params.family.linkedGoogleEmail || '').trim().toLowerCase();
+    const nextEmail = params.linkedGoogleEmail.trim().toLowerCase();
+    const isReplace = Boolean(prevEmail && nextEmail && prevEmail !== nextEmail);
+
     await updateFamilyGoogleEmail({ schoolId, ...params, actor: familyActor() });
     await logAudit(
       'LINK_FAMILY_GOOGLE_EMAIL',
       'familyAccount',
       params.family.id,
-      params.linkedGoogleEmail
-        ? `Menautkan email Google ${params.linkedGoogleEmail} ke ${params.family.familyCode}.`
-        : `Melepas tautan email Google dari ${params.family.familyCode}.`
+      !nextEmail
+        ? `Melepas tautan email Google ${prevEmail || ''} dari ${params.family.familyCode}.`
+        : isReplace
+          ? `Mengganti email Google ${params.family.familyCode} dari ${prevEmail} ke ${nextEmail}.`
+          : `Menautkan email Google ${nextEmail} ke ${params.family.familyCode}.`
     );
     await loadData();
     showToast({
       type: 'success',
-      title: params.linkedGoogleEmail
-        ? 'Email Google wali ditautkan'
-        : 'Tautan email Google dilepas',
-      description: params.linkedGoogleEmail || params.family.familyCode,
+      title: !nextEmail
+        ? 'Tautan email Google dilepas'
+        : isReplace
+          ? 'Email Google wali diganti'
+          : 'Email Google wali ditautkan',
+      description: isReplace
+        ? `${prevEmail} → ${nextEmail}`
+        : nextEmail || params.family.familyCode,
     });
   }
 
