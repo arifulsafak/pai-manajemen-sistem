@@ -12,12 +12,15 @@ import { db } from '../services/firebase';
 import { OperationType, handleFirestoreError } from '../services/errorHandler';
 import { generateClientTxId, toMillis } from '../utils/syncLogic';
 import {
+  buildPublishMetadataPatch,
   makeIntegratedReportId,
+  validateApprovedSnapshotForPublish,
   validateReportStatusTransition,
 } from '../utils/integratedReportUtils';
 import type {
   AcademicSnapshot,
   MutabaahReportSnapshot,
+  TahfidzReportSnapshot,
 } from '../utils/integratedReportUtils';
 import type {
   ClassRoom,
@@ -114,11 +117,14 @@ export interface SaveIntegratedReportParams {
   publishedFamilyId: string;
   academic: AcademicSnapshot;
   mutabaah: MutabaahReportSnapshot;
+  tahfidz?: TahfidzReportSnapshot;
   academicDescriptionFinal: string;
   academicFollowUp: string;
   mutabaahDescriptionFinal: string;
   mutabaahStrengtheningAreas: string;
   mutabaahCoachingRecommendation: string;
+  tahfidzNotesFinal?: string;
+  tahfidzRecommendation?: string;
   targetStatus: PersistedIntegratedReportStatus;
   action: ReportApprovalAction;
   reason: string;
@@ -138,11 +144,14 @@ export async function saveIntegratedReportWithAudit(
     publishedFamilyId,
     academic,
     mutabaah,
+    tahfidz,
     academicDescriptionFinal,
     academicFollowUp,
     mutabaahDescriptionFinal,
     mutabaahStrengtheningAreas,
     mutabaahCoachingRecommendation,
+    tahfidzNotesFinal,
+    tahfidzRecommendation,
     targetStatus,
     action,
     reason,
@@ -159,6 +168,16 @@ export async function saveIntegratedReportWithAudit(
   });
   if (!guard.allowed) {
     throw new Error(guard.error || 'Transisi status rapor tidak diizinkan.');
+  }
+
+  // Stage 5.1: NEVER recompute or overwrite snapshot fields when publishing an approved report.
+  if (fromStatus === 'disetujui' && targetStatus === 'diterbitkan') {
+    return publishApprovedIntegratedReport({
+      schoolId,
+      report: existing,
+      reason,
+      actor,
+    });
   }
 
   const reportId = existing?.id || makeIntegratedReportId(academicYearId, semester, student.id);
@@ -178,6 +197,8 @@ export async function saveIntegratedReportWithAudit(
   const cleanMutDesc = mutabaahDescriptionFinal.trim().slice(0, 2000);
   const cleanMutStrength = mutabaahStrengtheningAreas.trim().slice(0, 800);
   const cleanMutCoach = mutabaahCoachingRecommendation.trim().slice(0, 1000);
+  const cleanTahfidzNotes = (tahfidzNotesFinal ?? tahfidz?.suggestedNotes ?? '').trim().slice(0, 1500);
+  const cleanTahfidzRec = (tahfidzRecommendation ?? tahfidz?.suggestedRecommendation ?? '').trim().slice(0, 1000);
 
   const reportRef = doc(db, reportsCol(schoolId), reportId);
   const versionId = `rv-${generateClientTxId().slice(0, 16)}`;
@@ -232,6 +253,24 @@ export async function saveIntegratedReportWithAudit(
     mutabaahDescriptionFinal: cleanMutDesc,
     mutabaahStrengtheningAreas: cleanMutStrength,
     mutabaahCoachingRecommendation: cleanMutCoach,
+    ...(tahfidz
+      ? {
+          tahfidzDataAvailable: tahfidz.tahfidzDataAvailable,
+          tahfidzVerifiedVerseCount: tahfidz.tahfidzVerifiedVerseCount,
+          tahfidzCompletedSurahCount: tahfidz.tahfidzCompletedSurahCount,
+          tahfidzCompletedSurahLabels: tahfidz.tahfidzCompletedSurahLabels.slice(0, 114),
+          tahfidzNewSetoranCount: tahfidz.tahfidzNewSetoranCount,
+          tahfidzMurajaahCount: tahfidz.tahfidzMurajaahCount,
+          tahfidzRepeatCount: tahfidz.tahfidzRepeatCount,
+          tahfidzTargetVerseCount: tahfidz.tahfidzTargetVerseCount,
+          tahfidzTargetCoveredCount: tahfidz.tahfidzTargetCoveredCount,
+          tahfidzAverageScore: tahfidz.tahfidzAverageScore,
+          tahfidzQualitySummary: tahfidz.tahfidzQualitySummary.slice(0, 600),
+          tahfidzNotesDraft: tahfidz.suggestedNotes.slice(0, 1500),
+          tahfidzNotesFinal: cleanTahfidzNotes,
+          tahfidzRecommendation: cleanTahfidzRec,
+        }
+      : {}),
     createdByName: existing?.createdByName || cleanActorName,
     approvedBy: isApproving
       ? actor.uid
@@ -285,6 +324,14 @@ export async function saveIntegratedReportWithAudit(
       mutabaahDescriptionFinal: cleanMutDesc,
       mutabaahStrengtheningAreas: cleanMutStrength,
       mutabaahCoachingRecommendation: cleanMutCoach,
+      ...(tahfidz
+        ? {
+            tahfidzVerifiedVerseCount: tahfidz.tahfidzVerifiedVerseCount,
+            tahfidzCompletedSurahCount: tahfidz.tahfidzCompletedSurahCount,
+            tahfidzNotesFinal: cleanTahfidzNotes,
+            tahfidzRecommendation: cleanTahfidzRec,
+          }
+        : {}),
       changeReason: cleanReason || `Pembaruan status ke ${targetStatus}`,
       actorUid: actor.uid,
       actorName: cleanActorName,
@@ -318,6 +365,108 @@ export async function saveIntegratedReportWithAudit(
       existing ? OperationType.UPDATE : OperationType.CREATE,
       `${reportsCol(schoolId)}/${reportId}`
     );
+  }
+}
+
+/**
+ * Stage 5.1: Publishes an already-approved integrated report without recomputing or
+ * overwriting ANY Academic, Mutaba'ah, or Tahfidz snapshot fields.
+ * Only allowed metadata keys (status, publishedBy, publishedByName, publishedAtIso,
+ * lastChangeReason, updatedAt, updatedBy) are updated on `/reports/{reportId}`.
+ */
+export async function publishApprovedIntegratedReport(params: {
+  schoolId: string;
+  report: IntegratedReport | null | undefined;
+  reason: string;
+  actor: ReportActor;
+}): Promise<{ reportId: string; versionNumber: number }> {
+  const { schoolId, report, reason, actor } = params;
+  const check = validateApprovedSnapshotForPublish(report);
+  if (!check.valid || !report) {
+    throw new Error(
+      check.error || 'Snapshot rapor yang disetujui tidak valid sehingga penerbitan dibatalkan.'
+    );
+  }
+
+  const cleanActorName = (actor.name || 'Guru PAI').trim().slice(0, 120);
+  const cleanReason = (reason || 'Menerbitkan rapor yang telah disetujui').trim().slice(0, 300);
+  const nowIso = new Date().toISOString();
+  const hasTahfidzSnapshot = typeof report.tahfidzDataAvailable === 'boolean';
+
+  const reportRef = doc(db, reportsCol(schoolId), report.id);
+  const versionRef = doc(db, versionsCol(schoolId), `rv-${generateClientTxId().slice(0, 16)}`);
+  const approvalRef = doc(db, approvalsCol(schoolId), `ra-${generateClientTxId().slice(0, 16)}`);
+
+  const metadataPatch = buildPublishMetadataPatch({
+    publishedBy: actor.uid,
+    publishedByName: cleanActorName,
+    publishedAtIso: nowIso,
+    lastChangeReason: cleanReason,
+    updatedBy: actor.uid,
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(reportRef, {
+      ...metadataPatch,
+      updatedAt: serverTimestamp(),
+    });
+
+    // Copy snapshot values strictly from the already-approved report document
+    batch.set(versionRef, {
+      schoolId,
+      academicYearId: report.academicYearId,
+      semester: report.semester,
+      classId: report.classId,
+      studentId: report.studentId,
+      studentName: report.studentName,
+      reportId: report.id,
+      versionNumber: report.versionNumber,
+      statusAtVersion: 'diterbitkan',
+      academicFinalScore: report.academicFinalScore,
+      academicDescriptionFinal: report.academicDescriptionFinal,
+      academicFollowUp: report.academicFollowUp,
+      mutabaahSklCategory: report.mutabaahSklCategory,
+      mutabaahDescriptionFinal: report.mutabaahDescriptionFinal,
+      mutabaahStrengtheningAreas: report.mutabaahStrengtheningAreas,
+      mutabaahCoachingRecommendation: report.mutabaahCoachingRecommendation,
+      ...(hasTahfidzSnapshot
+        ? {
+            tahfidzVerifiedVerseCount: report.tahfidzVerifiedVerseCount ?? 0,
+            tahfidzCompletedSurahCount: report.tahfidzCompletedSurahCount ?? 0,
+            tahfidzNotesFinal: report.tahfidzNotesFinal ?? '',
+            tahfidzRecommendation: report.tahfidzRecommendation ?? '',
+          }
+        : {}),
+      changeReason: cleanReason,
+      actorUid: actor.uid,
+      actorName: cleanActorName,
+      createdAt: serverTimestamp(),
+    });
+
+    batch.set(approvalRef, {
+      schoolId,
+      academicYearId: report.academicYearId,
+      semester: report.semester,
+      classId: report.classId,
+      studentId: report.studentId,
+      studentName: report.studentName,
+      reportId: report.id,
+      versionNumber: report.versionNumber,
+      action: 'terbitkan',
+      fromStatus: 'disetujui',
+      toStatus: 'diterbitkan',
+      reason: cleanReason,
+      actorUid: actor.uid,
+      actorName: cleanActorName,
+      actorRole: actor.role,
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return { reportId: report.id, versionNumber: report.versionNumber };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${reportsCol(schoolId)}/${report.id}`);
   }
 }
 

@@ -3401,6 +3401,23 @@ service cloud.firestore {
         return v is list && v.size() <= maxItems;
       }
 
+      function isValidTahfidzReportFields(d) {
+        return (!('tahfidzDataAvailable' in d) || d.tahfidzDataAvailable is bool)
+          && (!('tahfidzVerifiedVerseCount' in d) || isValidCounter(d.tahfidzVerifiedVerseCount, 7000))
+          && (!('tahfidzCompletedSurahCount' in d) || isValidCounter(d.tahfidzCompletedSurahCount, 114))
+          && (!('tahfidzCompletedSurahLabels' in d) || isStrListMax(d.tahfidzCompletedSurahLabels, 114))
+          && (!('tahfidzNewSetoranCount' in d) || isValidCounter(d.tahfidzNewSetoranCount, 5000))
+          && (!('tahfidzMurajaahCount' in d) || isValidCounter(d.tahfidzMurajaahCount, 5000))
+          && (!('tahfidzRepeatCount' in d) || isValidCounter(d.tahfidzRepeatCount, 5000))
+          && (!('tahfidzTargetVerseCount' in d) || isValidCounter(d.tahfidzTargetVerseCount, 7000))
+          && (!('tahfidzTargetCoveredCount' in d) || isValidCounter(d.tahfidzTargetCoveredCount, 7000))
+          && (!('tahfidzAverageScore' in d) || isOptScore100(d.tahfidzAverageScore))
+          && (!('tahfidzQualitySummary' in d) || isValidStrBound(d.tahfidzQualitySummary, 0, 600))
+          && (!('tahfidzNotesDraft' in d) || isValidStrBound(d.tahfidzNotesDraft, 0, 1500))
+          && (!('tahfidzNotesFinal' in d) || isValidStrBound(d.tahfidzNotesFinal, 0, 1500))
+          && (!('tahfidzRecommendation' in d) || isValidStrBound(d.tahfidzRecommendation, 0, 1000));
+      }
+
       function isValidIntegratedReport(d) {
         return isValidM4Base(d)
           && isValidStrBound(d.nis, 0, 40)
@@ -3436,6 +3453,7 @@ service cloud.firestore {
           && isValidStrBound(d.mutabaahDescriptionFinal, 0, 2000)
           && isValidStrBound(d.mutabaahStrengtheningAreas, 0, 800)
           && isValidStrBound(d.mutabaahCoachingRecommendation, 0, 1000)
+          && isValidTahfidzReportFields(d)
           && isValidStrBound(d.createdByName, 2, 120)
           && isOptId(d.approvedBy, 128)
           && isValidStrBound(d.approvedByName, 0, 120)
@@ -3460,6 +3478,7 @@ service cloud.firestore {
           );
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(reportId)
+          && isSchoolTeacher(schoolId)
           && isValidIntegratedReport(incoming())
           && incoming().versionNumber == 1
           && incoming().status in ['draf', 'menunggu_pemeriksaan']
@@ -3467,7 +3486,7 @@ service cloud.firestore {
           && incoming().publishedBy == '';
         allow update: if isM4UpdateMeta(incoming(), existing(), schoolId)
           && isValidId(reportId)
-          && isMutabaahStaff(schoolId)
+          && isSchoolTeacher(schoolId)
           && isValidIntegratedReport(incoming())
           && incoming().semester == existing().semester
           && incoming().versionNumber >= existing().versionNumber
@@ -3481,7 +3500,12 @@ service cloud.firestore {
             || (
               existing().status == 'disetujui'
               && (
-                (incoming().status == 'diterbitkan' && incoming().publishedBy == request.auth.uid && incoming().publishedAtIso.size() >= 10)
+                (
+                  incoming().status == 'diterbitkan'
+                  && incoming().publishedBy == request.auth.uid
+                  && incoming().publishedAtIso.size() >= 10
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'publishedBy', 'publishedByName', 'publishedAtIso', 'lastChangeReason', 'updatedAt', 'updatedBy'])
+                )
                 || (incoming().status in ['direvisi', 'draf'] && incoming().lastChangeReason.size() >= 3)
               )
             )
@@ -3495,10 +3519,10 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // /schools/{schoolId}/reportVersions/{versionId} (append-only, staff only)
+      // /schools/{schoolId}/reportVersions/{versionId} (append-only, teacher/bootstrapped admin only)
       match /reportVersions/{versionId} {
         allow get, list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
-        allow create: if isVerified() && isValidId(schoolId) && isMutabaahStaff(schoolId)
+        allow create: if isVerified() && isValidId(schoolId) && isSchoolTeacher(schoolId)
           && isValidId(versionId)
           && incoming().schoolId == schoolId
           && incoming().actorUid == request.auth.uid
@@ -3511,10 +3535,10 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // /schools/{schoolId}/reportApprovals/{approvalId} (append-only, staff only)
+      // /schools/{schoolId}/reportApprovals/{approvalId} (append-only, teacher/bootstrapped admin only)
       match /reportApprovals/{approvalId} {
         allow get, list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
-        allow create: if isVerified() && isValidId(schoolId) && isMutabaahStaff(schoolId)
+        allow create: if isVerified() && isValidId(schoolId) && isSchoolTeacher(schoolId)
           && isValidId(approvalId)
           && incoming().schoolId == schoolId
           && incoming().actorUid == request.auth.uid

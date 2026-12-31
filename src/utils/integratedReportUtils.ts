@@ -13,6 +13,15 @@ import {
   isUnlinkedTpId,
   roundTo,
 } from './summativeGradeUtils';
+import { getSurahMeta } from './quranSurahs';
+import {
+  getUniqueVerifiedVerseKeys,
+  isTargetActive,
+} from './tahfidzProgramUtils';
+import {
+  countCoveredTargetVerses,
+  countUniqueTargetVerses,
+} from './tahfidzUtils';
 import type {
   Assessment,
   FinalPredicateCode,
@@ -32,6 +41,8 @@ import type {
   Score,
   SemesterType,
   Student,
+  TahfidzRecord,
+  TahfidzTarget,
 } from '../types';
 
 // ------------------------------------------------------------------
@@ -670,6 +681,476 @@ export function generateMutabaahDescriptionDraft(params: {
 }
 
 // ------------------------------------------------------------------
+// Section 3: Pure Tahfidz Snapshot (Verified Only, Separated from Academic)
+// ------------------------------------------------------------------
+export interface TahfidzReportSnapshot {
+  tahfidzDataAvailable: boolean;
+  tahfidzVerifiedVerseCount: number;
+  tahfidzCompletedSurahCount: number;
+  tahfidzCompletedSurahLabels: string[];
+  tahfidzNewSetoranCount: number;
+  tahfidzMurajaahCount: number;
+  tahfidzRepeatCount: number;
+  tahfidzTargetVerseCount: number;
+  tahfidzTargetCoveredCount: number;
+  tahfidzAverageScore: number | null;
+  tahfidzQualitySummary: string;
+  suggestedNotes: string;
+  suggestedRecommendation: string;
+  labelingWarnings: string[];
+}
+
+export function buildTahfidzReportSnapshot(params: {
+  student: Student;
+  semester: SemesterType;
+  records: TahfidzRecord[];
+  targets: TahfidzTarget[];
+}): TahfidzReportSnapshot {
+  const { student, semester, records, targets } = params;
+
+  const studentRecords = records
+    .filter((r) => r.studentId === student.id && r.semester === semester)
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+  const studentTargets = targets.filter(
+    (t) =>
+      isTargetActive(t) &&
+      t.semester === semester &&
+      ((t.scope === 'student' && t.studentId === student.id) ||
+        (t.scope === 'class' && t.classId === student.currentClassId))
+  );
+
+  // Strictly count ONLY verified setoran (status === 'lulus')
+  const verifiedVerseKeys = getUniqueVerifiedVerseKeys(studentRecords);
+  const tahfidzVerifiedVerseCount = verifiedVerseKeys.size;
+
+  // Completed surah ONLY when ALL verses 1..meta.totalVerses are verified
+  const touchedSurahNums = Array.from(
+    new Set(
+      studentRecords
+        .filter((r) => r.entryType === 'setoran' && r.status === 'lulus')
+        .map((r) => r.surahNumber)
+    )
+  ).sort((a, b) => a - b);
+
+  const completedSurahLabels: string[] = [];
+  for (const sNum of touchedSurahNums) {
+    const meta = getSurahMeta(sNum);
+    if (!meta || meta.totalVerses <= 0) continue;
+    let allVerified = true;
+    for (let v = 1; v <= meta.totalVerses; v += 1) {
+      if (!verifiedVerseKeys.has(`${sNum}:${v}`)) {
+        allVerified = false;
+        break;
+      }
+    }
+    if (allVerified) {
+      completedSurahLabels.push(meta.nameLatin);
+    }
+  }
+
+  const newSetoranRecords = studentRecords.filter((r) => r.entryType === 'setoran');
+  const murajaahRecords = studentRecords.filter((r) => r.entryType === 'murajaah');
+  const repeatRecords = studentRecords.filter((r) => r.status !== 'lulus');
+  const verifiedRecords = studentRecords.filter((r) => r.status === 'lulus');
+
+  const targetVerseCount = countUniqueTargetVerses(studentTargets);
+  const targetCoveredCount = countCoveredTargetVerses(studentTargets, studentRecords);
+
+  const avgOf = (list: TahfidzRecord[], key: keyof Pick<TahfidzRecord, 'averageScore' | 'fluencyScore' | 'accuracyScore' | 'tajwidScore' | 'makhrajScore' | 'adabScore'>) =>
+    list.length > 0
+      ? roundTo(list.reduce((sum, r) => sum + (Number.isFinite(r[key]) ? r[key] : 0), 0) / list.length, 1)
+      : null;
+
+  const avgScore = avgOf(verifiedRecords, 'averageScore');
+
+  const tahfidzDataAvailable = studentRecords.length > 0;
+  let qualitySummary = 'Belum tersedia catatan pemeriksaan kualitas bacaan Tahfidz pada semester ini.';
+  let suggestedNotes = `Belum tersedia data setoran atau murajaah Tahfidz yang terverifikasi untuk ananda ${student.fullName} pada semester ini.`;
+  let suggestedRecommendation =
+    'Lakukan penyimakan setoran atau murajaah terjadwal bersama guru agar capaian hafalan ananda dapat terdokumentasi secara akurat.';
+
+  if (tahfidzDataAvailable) {
+    const scoreSource = verifiedRecords.length > 0 ? verifiedRecords : studentRecords;
+    const avgFluency = avgOf(scoreSource, 'fluencyScore');
+    const avgAccuracy = avgOf(scoreSource, 'accuracyScore');
+    const avgTajwid = avgOf(scoreSource, 'tajwidScore');
+    const avgMakhraj = avgOf(scoreSource, 'makhrajScore');
+
+    const latestNote = studentRecords.find((r) => r.notes && r.notes.trim())?.notes.trim() || '';
+    const qualityParts: string[] = [];
+    if (verifiedRecords.length > 0) {
+      qualityParts.push(
+        `Rerata pemeriksaan lulus: Kelancaran ${avgFluency ?? '-'}, Ketepatan ${avgAccuracy ?? '-'}, Tajwid ${avgTajwid ?? '-'}, Makhraj ${avgMakhraj ?? '-'}.`
+      );
+    } else {
+      qualityParts.push(
+        `Belum ada setoran yang terverifikasi lulus pada semester ini; ${repeatRecords.length} catatan memerlukan penguatan/setoran ulang.`
+      );
+    }
+    if (latestNote) {
+      qualityParts.push(`Catatan guru terbaru: "${latestNote.slice(0, 180)}".`);
+    }
+    qualitySummary = qualityParts.join(' ').slice(0, 600);
+
+    const noteParts: string[] = [];
+    noteParts.push(
+      `Pada semester ini tercatat ${newSetoranRecords.length} setoran hafalan baru dan ${murajaahRecords.length} kegiatan murajaah (terpisah dari nilai akademik PAI).`
+    );
+    if (tahfidzVerifiedVerseCount > 0) {
+      noteParts.push(
+        `Total ayat unik yang telah terverifikasi lulus: ${tahfidzVerifiedVerseCount} ayat${
+          completedSurahLabels.length > 0
+            ? `, dengan surah tuntas terverifikasi: ${completedSurahLabels.slice(0, 10).join(', ')}`
+            : ''
+        }.`
+      );
+    } else {
+      noteParts.push('Belum ada ayat hafalan baru yang terverifikasi lulus pada semester ini.');
+    }
+    if (repeatRecords.length > 0) {
+      noteParts.push(
+        `Terdapat ${repeatRecords.length} catatan yang belum lulus/perlu setoran ulang dan tidak dihitung sebagai hafalan terverifikasi.`
+      );
+    }
+    if (targetVerseCount > 0) {
+      noteParts.push(
+        `Ketercapaian target semester: ${targetCoveredCount} dari ${targetVerseCount} ayat target terverifikasi.`
+      );
+    }
+    suggestedNotes = noteParts.join(' ').slice(0, 1500);
+
+    if (repeatRecords.length > 0) {
+      suggestedRecommendation =
+        'Dampingi ananda mengulang perlahan ayat yang masih perlu penguatan (makhraj dan kelancaran) sebelum menyetor kembali kepada guru.';
+    } else if (targetVerseCount > 0 && targetCoveredCount < targetVerseCount) {
+      suggestedRecommendation = `Lanjutkan setoran bertahap untuk menuntaskan sisa ${
+        targetVerseCount - targetCoveredCount
+      } ayat target semester serta jaga murajaah rutin di rumah.`;
+    } else if (tahfidzVerifiedVerseCount > 0) {
+      suggestedRecommendation =
+        'Pertahankan hafalan yang telah terverifikasi melalui murajaah teratur bersama keluarga dan lanjutkan target berikutnya sesuai arahan guru.';
+    }
+  }
+
+  return {
+    tahfidzDataAvailable,
+    tahfidzVerifiedVerseCount,
+    tahfidzCompletedSurahCount: completedSurahLabels.length,
+    tahfidzCompletedSurahLabels: completedSurahLabels.slice(0, 114),
+    tahfidzNewSetoranCount: newSetoranRecords.length,
+    tahfidzMurajaahCount: murajaahRecords.length,
+    tahfidzRepeatCount: repeatRecords.length,
+    tahfidzTargetVerseCount: targetVerseCount,
+    tahfidzTargetCoveredCount: targetCoveredCount,
+    tahfidzAverageScore: avgScore,
+    tahfidzQualitySummary: qualitySummary,
+    suggestedNotes,
+    suggestedRecommendation: suggestedRecommendation.slice(0, 1000),
+    labelingWarnings: detectLabelingTerms(`${suggestedNotes} ${suggestedRecommendation}`),
+  };
+}
+
+export function getReportCompletenessWarnings(params: {
+  academic: AcademicSnapshot;
+  mutabaah: MutabaahReportSnapshot;
+  tahfidz: TahfidzReportSnapshot;
+  tahfidzLoadError?: boolean;
+}): string[] {
+  const warnings: string[] = [];
+  if (params.academic.academicSource === 'belum_dinilai' || params.academic.academicFinalScore === null) {
+    warnings.push('Akademik PAI: belum tersedia nilai asesmen sumatif semester ini.');
+  }
+  if (!params.mutabaah.mutabaahDataSufficient) {
+    warnings.push(
+      params.mutabaah.mutabaahDataWarning ||
+        "Mutaba'ah: bukti pemantauan pembiasaan masih terbatas pada semester ini."
+    );
+  }
+  if (params.tahfidzLoadError) {
+    warnings.push('Tahfidz: data setoran gagal dimuat sementara, periksa koneksi atau muat ulang.');
+  } else if (!params.tahfidz.tahfidzDataAvailable) {
+    warnings.push('Tahfidz: belum ada setoran atau murajaah yang tercatat pada semester ini.');
+  }
+  return warnings;
+}
+
+// ------------------------------------------------------------------
+// Stage 5.1: Snapshot Locking & Publish-Only Metadata Helpers
+// ------------------------------------------------------------------
+export const PUBLISH_ALLOWED_METADATA_KEYS = [
+  'status',
+  'publishedBy',
+  'publishedByName',
+  'publishedAtIso',
+  'lastChangeReason',
+  'updatedAt',
+  'updatedBy',
+] as const;
+
+export interface LockedAcademicDisplay {
+  academicSource: IntegratedAcademicSource;
+  academicFinalScore: number | null;
+  academicPredicateCode: FinalPredicateCode;
+  academicPredicateLabel: string;
+  academicKktpThreshold: number;
+  academicMasteredTps: string[];
+  academicStrengtheningTps: string[];
+  academicEvidenceSummary: string;
+  isFrozen: true;
+}
+
+export interface LockedMutabaahDisplay {
+  mutabaahDataSufficient: boolean;
+  mutabaahDataWarning: string;
+  mutabaahSklCategory: IntegratedReportSklCode;
+  mutabaahSklLabel: string;
+  mutabaahHomeCount: number;
+  mutabaahSchoolCount: number;
+  mutabaahReflectionCount: number;
+  mutabaahVerifiedReportCount: number;
+  mutabaahPortfolioCount: number;
+  mutabaahHomeInfoText: string;
+  mutabaahSchoolObsText: string;
+  mutabaahReflectionText: string;
+  isFrozen: true;
+}
+
+export interface LockedTahfidzDisplay {
+  hasSnapshot: boolean;
+  available: boolean;
+  verifiedVerses: number;
+  completedSurahCount: number;
+  completedSurahLabels: string[];
+  newSetoranCount: number;
+  murajaahCount: number;
+  repeatCount: number;
+  targetVerseCount: number;
+  targetCoveredCount: number;
+  averageScore: number | null;
+  qualitySummary: string;
+  isFrozen: true;
+}
+
+/**
+ * Extracts immutable display snapshots for ALL THREE report sections (A, B, C)
+ * strictly from a saved report document so locked (`disetujui`/`diterbitkan`) views
+ * never drift with live source mutations. Legacy reports lacking Tahfidz fields
+ * remain safely readable without fabricating Tahfidz metrics.
+ */
+export function extractLockedReportSnapshots(report: IntegratedReport): {
+  academic: LockedAcademicDisplay;
+  mutabaah: LockedMutabaahDisplay;
+  tahfidz: LockedTahfidzDisplay;
+} {
+  const hasTahfidzSnapshot = typeof report.tahfidzDataAvailable === 'boolean';
+  return {
+    academic: {
+      academicSource: report.academicSource,
+      academicFinalScore: report.academicFinalScore,
+      academicPredicateCode: report.academicPredicateCode,
+      academicPredicateLabel: report.academicPredicateLabel,
+      academicKktpThreshold: report.academicKktpThreshold,
+      academicMasteredTps: Array.isArray(report.academicMasteredTps)
+        ? [...report.academicMasteredTps]
+        : [],
+      academicStrengtheningTps: Array.isArray(report.academicStrengtheningTps)
+        ? [...report.academicStrengtheningTps]
+        : [],
+      academicEvidenceSummary: report.academicEvidenceSummary || '',
+      isFrozen: true,
+    },
+    mutabaah: {
+      mutabaahDataSufficient: Boolean(report.mutabaahDataSufficient),
+      mutabaahDataWarning: report.mutabaahDataWarning || '',
+      mutabaahSklCategory: report.mutabaahSklCategory,
+      mutabaahSklLabel: report.mutabaahSklLabel || '',
+      mutabaahHomeCount: report.mutabaahHomeCount ?? 0,
+      mutabaahSchoolCount: report.mutabaahSchoolCount ?? 0,
+      mutabaahReflectionCount: report.mutabaahReflectionCount ?? 0,
+      mutabaahVerifiedReportCount: report.mutabaahVerifiedReportCount ?? 0,
+      mutabaahPortfolioCount: report.mutabaahPortfolioCount ?? 0,
+      mutabaahHomeInfoText: report.mutabaahHomeInfoText || '',
+      mutabaahSchoolObsText: report.mutabaahSchoolObsText || '',
+      mutabaahReflectionText: report.mutabaahReflectionText || '',
+      isFrozen: true,
+    },
+    tahfidz: {
+      hasSnapshot: hasTahfidzSnapshot,
+      available: hasTahfidzSnapshot ? Boolean(report.tahfidzDataAvailable) : false,
+      verifiedVerses: report.tahfidzVerifiedVerseCount ?? 0,
+      completedSurahCount: report.tahfidzCompletedSurahCount ?? 0,
+      completedSurahLabels: Array.isArray(report.tahfidzCompletedSurahLabels)
+        ? [...report.tahfidzCompletedSurahLabels]
+        : [],
+      newSetoranCount: report.tahfidzNewSetoranCount ?? 0,
+      murajaahCount: report.tahfidzMurajaahCount ?? 0,
+      repeatCount: report.tahfidzRepeatCount ?? 0,
+      targetVerseCount: report.tahfidzTargetVerseCount ?? 0,
+      targetCoveredCount: report.tahfidzTargetCoveredCount ?? 0,
+      averageScore: report.tahfidzAverageScore ?? null,
+      qualitySummary: report.tahfidzQualitySummary ?? '',
+      isFrozen: true,
+    },
+  };
+}
+
+function isNonNegInt(v: unknown): boolean {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0;
+}
+
+function isValidOptScore100(v: unknown): boolean {
+  return v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100);
+}
+
+/**
+ * Validates that an already-approved report document has an intact, consistent snapshot
+ * before transitioning `disetujui -> diterbitkan`. Publish MUST abort if invalid rather
+ * than regenerating from live data. Legacy reports without Tahfidz fields are accepted.
+ */
+export function validateApprovedSnapshotForPublish(
+  report: IntegratedReport | null | undefined
+): { valid: boolean; error?: string } {
+  if (!report) {
+    return {
+      valid: false,
+      error: 'Snapshot rapor yang disetujui tidak ditemukan. Muat ulang halaman sebelum menerbitkan.',
+    };
+  }
+  if (report.status !== 'disetujui') {
+    return {
+      valid: false,
+      error: 'Rapor hanya dapat diterbitkan dari status "Disetujui Guru".',
+    };
+  }
+  if (
+    report.academicSource !== 'gradebook_final' &&
+    report.academicSource !== 'sumatif_live' &&
+    report.academicSource !== 'belum_dinilai'
+  ) {
+    return {
+      valid: false,
+      error: 'Snapshot sumber nilai akademik tidak valid. Batalkan persetujuan untuk memeriksa ulang rapor.',
+    };
+  }
+  if (!isValidOptScore100(report.academicFinalScore)) {
+    return {
+      valid: false,
+      error: 'Snapshot nilai akhir akademik tidak valid (harus kosong atau angka 0–100).',
+    };
+  }
+  if (
+    !Array.isArray(report.academicMasteredTps) ||
+    !Array.isArray(report.academicStrengtheningTps)
+  ) {
+    return {
+      valid: false,
+      error: 'Snapshot daftar Tujuan Pembelajaran akademik tidak lengkap.',
+    };
+  }
+  if (
+    typeof report.academicDescriptionFinal !== 'string' ||
+    report.academicDescriptionFinal.trim().length < 10
+  ) {
+    return {
+      valid: false,
+      error: 'Snapshot deskripsi akademik akhir tidak valid (minimal 10 karakter).',
+    };
+  }
+  if (
+    typeof report.mutabaahDescriptionFinal !== 'string' ||
+    report.mutabaahDescriptionFinal.trim().length < 10
+  ) {
+    return {
+      valid: false,
+      error: 'Snapshot deskripsi Mutaba\'ah akhir tidak valid (minimal 10 karakter).',
+    };
+  }
+  if (typeof report.mutabaahDataSufficient !== 'boolean') {
+    return {
+      valid: false,
+      error: 'Snapshot status kecukupan data Mutaba\'ah tidak valid.',
+    };
+  }
+  if (
+    !isNonNegInt(report.mutabaahHomeCount) ||
+    !isNonNegInt(report.mutabaahSchoolCount) ||
+    !isNonNegInt(report.mutabaahReflectionCount) ||
+    !isNonNegInt(report.mutabaahVerifiedReportCount) ||
+    !isNonNegInt(report.mutabaahPortfolioCount)
+  ) {
+    return {
+      valid: false,
+      error: 'Snapshot hitungan bukti Mutaba\'ah tidak valid.',
+    };
+  }
+  // Optional Tahfidz block: validate integrity when present; legacy reports without it stay valid
+  if (typeof report.tahfidzDataAvailable === 'boolean') {
+    const optCounters = [
+      report.tahfidzVerifiedVerseCount,
+      report.tahfidzCompletedSurahCount,
+      report.tahfidzNewSetoranCount,
+      report.tahfidzMurajaahCount,
+      report.tahfidzRepeatCount,
+      report.tahfidzTargetVerseCount,
+      report.tahfidzTargetCoveredCount,
+    ];
+    if (optCounters.some((c) => c !== undefined && !isNonNegInt(c))) {
+      return {
+        valid: false,
+        error: 'Snapshot hitungan Tahfidz tidak valid (tidak boleh negatif atau non-angka).',
+      };
+    }
+    if (report.tahfidzAverageScore !== undefined && !isValidOptScore100(report.tahfidzAverageScore)) {
+      return {
+        valid: false,
+        error: 'Snapshot rerata skor Tahfidz tidak valid (harus kosong atau angka 0–100).',
+      };
+    }
+    if (
+      report.tahfidzCompletedSurahLabels !== undefined &&
+      !Array.isArray(report.tahfidzCompletedSurahLabels)
+    ) {
+      return {
+        valid: false,
+        error: 'Snapshot daftar surah tuntas Tahfidz tidak valid.',
+      };
+    }
+  }
+  return { valid: true };
+}
+
+/**
+ * Builds the strict metadata-only patch for `disetujui -> diterbitkan` transitions.
+ * Caller attaches `updatedAt: serverTimestamp()` so the final affectedKeys set equals
+ * PUBLISH_ALLOWED_METADATA_KEYS with zero snapshot field mutations.
+ */
+export function buildPublishMetadataPatch(params: {
+  publishedBy: string;
+  publishedByName: string;
+  publishedAtIso: string;
+  lastChangeReason: string;
+  updatedBy: string;
+}): {
+  status: 'diterbitkan';
+  publishedBy: string;
+  publishedByName: string;
+  publishedAtIso: string;
+  lastChangeReason: string;
+  updatedBy: string;
+} {
+  return {
+    status: 'diterbitkan',
+    publishedBy: params.publishedBy,
+    publishedByName: (params.publishedByName || 'Guru PAI').trim().slice(0, 120),
+    publishedAtIso: params.publishedAtIso,
+    lastChangeReason: params.lastChangeReason.trim().slice(0, 300),
+    updatedBy: params.updatedBy,
+  };
+}
+
+// ------------------------------------------------------------------
 // Parent visibility helper (strict read-only published isolation)
 // ------------------------------------------------------------------
 export function isReportVisibleToParent(
@@ -684,3 +1165,4 @@ export function isReportVisibleToParent(
     linkedStudentIds.includes(report.studentId)
   );
 }
+

@@ -2180,6 +2180,21 @@ export interface IntegratedReport {
   mutabaahDescriptionFinal: string;
   mutabaahStrengtheningAreas: string;
   mutabaahCoachingRecommendation: string;
+  // Section 3 — Laporan Tahfidz (opsional untuk kompatibilitas rapor lama; terpisah dari akademik)
+  tahfidzDataAvailable?: boolean;
+  tahfidzVerifiedVerseCount?: number;
+  tahfidzCompletedSurahCount?: number;
+  tahfidzCompletedSurahLabels?: string[];
+  tahfidzNewSetoranCount?: number;
+  tahfidzMurajaahCount?: number;
+  tahfidzRepeatCount?: number;
+  tahfidzTargetVerseCount?: number;
+  tahfidzTargetCoveredCount?: number;
+  tahfidzAverageScore?: number | null;
+  tahfidzQualitySummary?: string;
+  tahfidzNotesDraft?: string;
+  tahfidzNotesFinal?: string;
+  tahfidzRecommendation?: string;
   // Approval & Publish Metadata
   createdByName: string;
   approvedBy: string;
@@ -2213,6 +2228,10 @@ export interface ReportVersion {
   mutabaahDescriptionFinal: string;
   mutabaahStrengtheningAreas: string;
   mutabaahCoachingRecommendation: string;
+  tahfidzVerifiedVerseCount?: number;
+  tahfidzCompletedSurahCount?: number;
+  tahfidzNotesFinal?: string;
+  tahfidzRecommendation?: string;
   changeReason: string;
   actorUid: string;
   actorName: string;

@@ -1,0 +1,85 @@
+name: Firestore Rules Validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'firebase.emulator.json'
+      - 'firestore.rules.test.ts'
+      - 'firestore.reports.emulator.test.ts'
+      - 'eslint.config.mjs'
+      - 'package.json'
+      - '.github/workflows/firestore-rules-test.yml'
+  pull_request:
+    paths:
+      - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'firebase.emulator.json'
+      - 'firestore.rules.test.ts'
+      - 'firestore.reports.emulator.test.ts'
+      - 'eslint.config.mjs'
+      - 'package.json'
+      - '.github/workflows/firestore-rules-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-firestore-rules:
+    name: Lint & Emulator Tests (No Deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Cache Firebase Emulator binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-v15.39.0
+
+      - name: Verify runtime versions
+        run: |
+          node -v
+          npm -v
+          java -version
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Lint firestore.rules
+        run: npx eslint firestore.rules
+
+      - name: Run static rules test
+        run: npx --yes tsx --test firestore.rules.test.ts
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Run Firestore Rules Emulator tests (synthetic project)
+        run: |
+          npx --yes firebase-tools@15.39.0 emulators:exec \
+            --config firebase.emulator.json \
+            --only firestore \
+            --project demo-pai-rules-test \
+            "npx --yes tsx --test firestore.reports.emulator.test.ts"

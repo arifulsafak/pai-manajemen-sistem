@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   ClipboardCheck,
   FileCheck2,
@@ -17,6 +18,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useAcademicYears } from '../../context/AcademicYearContext';
 import { useToast } from '../../context/ToastContext';
 import { EmptyState, ErrorState, LoadingState } from '../../components/StateViews';
+import {
+  PageHeader,
+  StatusLabel,
+  SurfaceCard,
+  type StatusTone,
+} from '../../components/ui';
 import { listClasses } from '../../repositories/classRepository';
 import { listStudents } from '../../repositories/studentRepository';
 import { listLearningObjectives } from '../../repositories/curriculumRepository';
@@ -32,10 +39,16 @@ import {
   listMutabaahReflections,
   listMutabaahSklAssessments,
 } from '../../repositories/mutabaahAnalysisRepository';
+import {
+  listTahfidzRecords,
+  listTahfidzTargets,
+} from '../../repositories/tahfidzRepository';
 import { listFamilyLinks } from '../../repositories/familyRepository';
+import { recordAuditLog } from '../../repositories/auditLogRepository';
 import {
   listIntegratedReports,
   listReportHistory,
+  publishApprovedIntegratedReport,
   saveIntegratedReportWithAudit,
   syncPublishedReportFamilyLink,
 } from '../../repositories/integratedReportRepository';
@@ -44,7 +57,11 @@ import {
   INTEGRATED_REPORT_STATUS_META,
   buildAcademicSnapshot,
   buildMutabaahReportSnapshot,
+  buildTahfidzReportSnapshot,
+  extractLockedReportSnapshots,
+  getReportCompletenessWarnings,
 } from '../../utils/integratedReportUtils';
+import { canEditGradebookRecords } from '../../utils/attitudeDisciplineUtils';
 import { DEFAULT_SCHOOL_ID } from '../../utils/constants';
 import { formatIndonesianDate } from '../../utils/syncLogic';
 import { getFriendlyFirebaseError } from '../../services/errorHandler';
@@ -73,7 +90,25 @@ import type {
   Score,
   SemesterType,
   Student,
+  TahfidzRecord,
+  TahfidzTarget,
 } from '../../types';
+
+const STATUS_TONE_MAP: Record<IntegratedReportStatus, StatusTone> = {
+  belum_dibuat: 'neutral',
+  draf: 'neutral',
+  menunggu_pemeriksaan: 'info',
+  disetujui: 'success',
+  diterbitkan: 'success',
+  direvisi: 'warning',
+};
+
+const AUDIT_WORTHY_ACTIONS: ReportApprovalAction[] = [
+  'setujui',
+  'terbitkan',
+  'batalkan_persetujuan',
+  'minta_revisi',
+];
 
 export function IntegratedReportReviewPage() {
   const { user, profile, school } = useAuth();
@@ -102,6 +137,7 @@ export function IntegratedReportReviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [tahfidzLoadError, setTahfidzLoadError] = useState(false);
 
   const [classes, setClasses] = useState<ClassRoom[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -115,6 +151,8 @@ export function IntegratedReportReviewPage() {
   const [reflections, setReflections] = useState<MutabaahReflection[]>([]);
   const [sklList, setSklList] = useState<MutabaahSklAssessment[]>([]);
   const [portfolioItems, setPortfolioItems] = useState<MutabaahPortfolioItem[]>([]);
+  const [tahfidzRecords, setTahfidzRecords] = useState<TahfidzRecord[]>([]);
+  const [tahfidzTargets, setTahfidzTargets] = useState<TahfidzTarget[]>([]);
   const [familyLinks, setFamilyLinks] = useState<FamilyLink[]>([]);
   const [savedReports, setSavedReports] = useState<IntegratedReport[]>([]);
 
@@ -124,6 +162,8 @@ export function IntegratedReportReviewPage() {
   const [mutabaahDesc, setMutabaahDesc] = useState('');
   const [mutabaahStrengthening, setMutabaahStrengthening] = useState('');
   const [mutabaahCoaching, setMutabaahCoaching] = useState('');
+  const [tahfidzNotes, setTahfidzNotes] = useState('');
+  const [tahfidzRec, setTahfidzRec] = useState('');
   const [reasonInput, setReasonInput] = useState('');
   const [reasonPromptTarget, setReasonPromptTarget] = useState<{
     status: PersistedIntegratedReportStatus;
@@ -140,6 +180,7 @@ export function IntegratedReportReviewPage() {
     if (!schoolId || !academicYearId) return;
     setLoading(true);
     setError('');
+    setTahfidzLoadError(false);
     try {
       const [
         clsData,
@@ -172,6 +213,26 @@ export function IntegratedReportReviewPage() {
         listFamilyLinks(schoolId),
         listIntegratedReports(schoolId, academicYearId, semester),
       ]);
+
+      // Resilient Tahfidz loading so report review still opens if Tahfidz query fails temporarily
+      const [thfRecRes, thfTargetRes] = await Promise.allSettled([
+        listTahfidzRecords(schoolId, academicYearId),
+        listTahfidzTargets(schoolId, academicYearId),
+      ]);
+
+      if (thfRecRes.status === 'fulfilled') {
+        setTahfidzRecords(thfRecRes.value);
+      } else {
+        setTahfidzRecords([]);
+        setTahfidzLoadError(true);
+      }
+      if (thfTargetRes.status === 'fulfilled') {
+        setTahfidzTargets(thfTargetRes.value);
+      } else {
+        setTahfidzTargets([]);
+        setTahfidzLoadError(true);
+      }
+
       const activeClasses = clsData.filter((c) => c.isActive);
       setClasses(activeClasses);
       setStudents(stuData.filter((s) => s.isActive));
@@ -291,23 +352,63 @@ export function IntegratedReportReviewPage() {
     sklByStudent,
   ]);
 
+  const computedTahfidz = useMemo(() => {
+    if (!selectedStudent) return null;
+    return buildTahfidzReportSnapshot({
+      student: selectedStudent,
+      semester,
+      records: tahfidzRecords,
+      targets: tahfidzTargets,
+    });
+  }, [selectedStudent, semester, tahfidzRecords, tahfidzTargets]);
+
+  const completenessWarnings = useMemo(() => {
+    if (!computedAcademic || !computedMutabaah || !computedTahfidz) return [];
+    return getReportCompletenessWarnings({
+      academic: computedAcademic,
+      mutabaah: computedMutabaah,
+      tahfidz: computedTahfidz,
+      tahfidzLoadError,
+    });
+  }, [computedAcademic, computedMutabaah, computedTahfidz, tahfidzLoadError]);
+
   // Populate editor fields when switching student / report
   useEffect(() => {
-    if (!selectedStudent || !computedAcademic || !computedMutabaah) return;
+    if (!selectedStudent || !computedAcademic || !computedMutabaah || !computedTahfidz) return;
     if (existingReport) {
+      const locked =
+        existingReport.status === 'disetujui' || existingReport.status === 'diterbitkan';
       setAcademicDesc(
         existingReport.academicDescriptionFinal || existingReport.academicDescriptionDraft
       );
-      setAcademicFollowUp(existingReport.academicFollowUp || computedAcademic.suggestedFollowUp);
+      setAcademicFollowUp(
+        locked ? existingReport.academicFollowUp || '' : existingReport.academicFollowUp || computedAcademic.suggestedFollowUp
+      );
       setMutabaahDesc(
         existingReport.mutabaahDescriptionFinal || existingReport.mutabaahDescriptionDraft
       );
       setMutabaahStrengthening(
-        existingReport.mutabaahStrengtheningAreas || computedMutabaah.suggestedStrengtheningAreas
+        locked
+          ? existingReport.mutabaahStrengtheningAreas || ''
+          : existingReport.mutabaahStrengtheningAreas || computedMutabaah.suggestedStrengtheningAreas
       );
       setMutabaahCoaching(
-        existingReport.mutabaahCoachingRecommendation ||
-          computedMutabaah.suggestedCoachingRecommendation
+        locked
+          ? existingReport.mutabaahCoachingRecommendation || ''
+          : existingReport.mutabaahCoachingRecommendation ||
+              computedMutabaah.suggestedCoachingRecommendation
+      );
+      setTahfidzNotes(
+        locked
+          ? existingReport.tahfidzNotesFinal ?? existingReport.tahfidzNotesDraft ?? ''
+          : existingReport.tahfidzNotesFinal ??
+              existingReport.tahfidzNotesDraft ??
+              computedTahfidz.suggestedNotes
+      );
+      setTahfidzRec(
+        locked
+          ? existingReport.tahfidzRecommendation ?? ''
+          : existingReport.tahfidzRecommendation ?? computedTahfidz.suggestedRecommendation
       );
     } else {
       setAcademicDesc(computedAcademic.suggestedDescription);
@@ -315,6 +416,8 @@ export function IntegratedReportReviewPage() {
       setMutabaahDesc(computedMutabaah.suggestedDescription);
       setMutabaahStrengthening(computedMutabaah.suggestedStrengtheningAreas);
       setMutabaahCoaching(computedMutabaah.suggestedCoachingRecommendation);
+      setTahfidzNotes(computedTahfidz.suggestedNotes);
+      setTahfidzRec(computedTahfidz.suggestedRecommendation);
     }
     setReasonPromptTarget(null);
     setReasonInput('');
@@ -365,6 +468,9 @@ export function IntegratedReportReviewPage() {
           academicPredicateLabel: saved.academicPredicateLabel,
           mutabaahSklLabel: saved.mutabaahSklLabel,
           mutabaahDataSufficient: saved.mutabaahDataSufficient,
+          tahfidzVerifiedVerseCount: saved.tahfidzVerifiedVerseCount,
+          tahfidzCompletedSurahCount: saved.tahfidzCompletedSurahCount,
+          tahfidzDataAvailable: saved.tahfidzDataAvailable,
           status: saved.status,
           publishedAtIso: saved.publishedAtIso,
         };
@@ -387,6 +493,12 @@ export function IntegratedReportReviewPage() {
         portfolioItems,
         sklAssessment: sklByStudent.get(stu.id) || null,
       });
+      const thf = buildTahfidzReportSnapshot({
+        student: stu,
+        semester,
+        records: tahfidzRecords,
+        targets: tahfidzTargets,
+      });
       const cls = classMap.get(stu.currentClassId);
       return {
         studentId: stu.id,
@@ -400,6 +512,9 @@ export function IntegratedReportReviewPage() {
         academicPredicateLabel: ac.academicPredicateLabel,
         mutabaahSklLabel: mut.mutabaahSklLabel,
         mutabaahDataSufficient: mut.mutabaahDataSufficient,
+        tahfidzVerifiedVerseCount: thf.tahfidzVerifiedVerseCount,
+        tahfidzCompletedSurahCount: thf.tahfidzCompletedSurahCount,
+        tahfidzDataAvailable: thf.tahfidzDataAvailable,
         status: 'belum_dibuat',
         publishedAtIso: '',
       };
@@ -418,6 +533,8 @@ export function IntegratedReportReviewPage() {
     reflections,
     portfolioItems,
     sklByStudent,
+    tahfidzRecords,
+    tahfidzTargets,
     classMap,
   ]);
 
@@ -434,10 +551,86 @@ export function IntegratedReportReviewPage() {
     return counts;
   }, [classRecapRows]);
 
+  const canManageReports = useMemo(
+    () =>
+      canEditGradebookRecords({
+        email: user?.email,
+        role: profile?.role,
+        isActive: profile?.isActive,
+        userSchoolId: profile?.schoolId,
+        targetSchoolId: schoolId,
+      }),
+    [user?.email, profile?.role, profile?.isActive, profile?.schoolId, schoolId]
+  );
+
   const currentStatus: IntegratedReportStatus = existingReport?.status || 'belum_dibuat';
   const isPublishedLocked = currentStatus === 'diterbitkan';
   const isApprovedLocked = currentStatus === 'disetujui';
-  const fieldsDisabled = saving || isPublishedLocked || isApprovedLocked;
+  const isSnapshotLocked = isPublishedLocked || isApprovedLocked;
+  const fieldsDisabled = saving || isSnapshotLocked || !canManageReports;
+
+  // Stage 5.1: When locked (disetujui/diterbitkan), ALL THREE sections (A, B, C) display
+  // strictly the frozen snapshot from existingReport so UI never drifts with live sources.
+  const lockedSnapshots = useMemo(() => {
+    if (!isSnapshotLocked || !existingReport) return null;
+    return extractLockedReportSnapshots(existingReport);
+  }, [isSnapshotLocked, existingReport]);
+
+  const displayAcademicData = useMemo(() => {
+    if (lockedSnapshots) return lockedSnapshots.academic;
+    if (!computedAcademic) return null;
+    return {
+      academicSource: computedAcademic.academicSource,
+      academicFinalScore: computedAcademic.academicFinalScore,
+      academicPredicateCode: computedAcademic.academicPredicateCode,
+      academicPredicateLabel: computedAcademic.academicPredicateLabel,
+      academicKktpThreshold: computedAcademic.academicKktpThreshold,
+      academicMasteredTps: computedAcademic.academicMasteredTps,
+      academicStrengtheningTps: computedAcademic.academicStrengtheningTps,
+      academicEvidenceSummary: computedAcademic.academicEvidenceSummary,
+      isFrozen: false,
+    };
+  }, [lockedSnapshots, computedAcademic]);
+
+  const displayMutabaahData = useMemo(() => {
+    if (lockedSnapshots) return lockedSnapshots.mutabaah;
+    if (!computedMutabaah) return null;
+    return {
+      mutabaahDataSufficient: computedMutabaah.mutabaahDataSufficient,
+      mutabaahDataWarning: computedMutabaah.mutabaahDataWarning,
+      mutabaahSklCategory: computedMutabaah.mutabaahSklCategory,
+      mutabaahSklLabel: computedMutabaah.mutabaahSklLabel,
+      mutabaahHomeCount: computedMutabaah.mutabaahHomeCount,
+      mutabaahSchoolCount: computedMutabaah.mutabaahSchoolCount,
+      mutabaahReflectionCount: computedMutabaah.mutabaahReflectionCount,
+      mutabaahVerifiedReportCount: computedMutabaah.mutabaahVerifiedReportCount,
+      mutabaahPortfolioCount: computedMutabaah.mutabaahPortfolioCount,
+      mutabaahHomeInfoText: computedMutabaah.mutabaahHomeInfoText,
+      mutabaahSchoolObsText: computedMutabaah.mutabaahSchoolObsText,
+      mutabaahReflectionText: computedMutabaah.mutabaahReflectionText,
+      isFrozen: false,
+    };
+  }, [lockedSnapshots, computedMutabaah]);
+
+  const displayTahfidzData = useMemo(() => {
+    if (lockedSnapshots) return lockedSnapshots.tahfidz;
+    if (!computedTahfidz) return null;
+    return {
+      hasSnapshot: true,
+      available: computedTahfidz.tahfidzDataAvailable,
+      verifiedVerses: computedTahfidz.tahfidzVerifiedVerseCount,
+      completedSurahCount: computedTahfidz.tahfidzCompletedSurahCount,
+      completedSurahLabels: computedTahfidz.tahfidzCompletedSurahLabels,
+      newSetoranCount: computedTahfidz.tahfidzNewSetoranCount,
+      murajaahCount: computedTahfidz.tahfidzMurajaahCount,
+      repeatCount: computedTahfidz.tahfidzRepeatCount,
+      targetVerseCount: computedTahfidz.tahfidzTargetVerseCount,
+      targetCoveredCount: computedTahfidz.tahfidzTargetCoveredCount,
+      averageScore: computedTahfidz.tahfidzAverageScore,
+      qualitySummary: computedTahfidz.tahfidzQualitySummary,
+      isFrozen: false,
+    };
+  }, [lockedSnapshots, computedTahfidz]);
 
   const actor = useMemo(
     () => ({
@@ -453,29 +646,68 @@ export function IntegratedReportReviewPage() {
     action: ReportApprovalAction,
     reason: string
   ) {
-    if (!selectedStudent || !selectedClass || !computedAcademic || !computedMutabaah) return;
+    if (!canManageReports) {
+      showToast({
+        type: 'error',
+        title: 'Akses ditolak',
+        description:
+          'Hanya Guru PAI aktif pada sekolah ini (atau Admin Utama) yang dapat mengubah atau menerbitkan rapor.',
+      });
+      return;
+    }
+    if (!selectedStudent || !selectedClass || !computedAcademic || !computedMutabaah || !computedTahfidz) {
+      return;
+    }
     setSaving(true);
     try {
-      await saveIntegratedReportWithAudit({
-        schoolId,
-        academicYearId,
-        semester,
-        classRoom: selectedClass,
-        student: selectedStudent,
-        existing: existingReport,
-        publishedFamilyId: linkedFamily?.familyId || existingReport?.publishedFamilyId || '',
-        academic: computedAcademic,
-        mutabaah: computedMutabaah,
-        academicDescriptionFinal: academicDesc,
-        academicFollowUp,
-        mutabaahDescriptionFinal: mutabaahDesc,
-        mutabaahStrengtheningAreas: mutabaahStrengthening,
-        mutabaahCoachingRecommendation: mutabaahCoaching,
-        targetStatus,
-        action,
-        reason,
-        actor,
-      });
+      // Stage 5.1: Publishing an approved report strictly preserves its frozen snapshot
+      // and updates ONLY publishing metadata (never passing live computed snapshots).
+      const result =
+        currentStatus === 'disetujui' && targetStatus === 'diterbitkan'
+          ? await publishApprovedIntegratedReport({
+              schoolId,
+              report: existingReport,
+              reason,
+              actor,
+            })
+          : await saveIntegratedReportWithAudit({
+              schoolId,
+              academicYearId,
+              semester,
+              classRoom: selectedClass,
+              student: selectedStudent,
+              existing: existingReport,
+              publishedFamilyId: linkedFamily?.familyId || existingReport?.publishedFamilyId || '',
+              academic: computedAcademic,
+              mutabaah: computedMutabaah,
+              tahfidz: tahfidzLoadError ? undefined : computedTahfidz,
+              academicDescriptionFinal: academicDesc,
+              academicFollowUp,
+              mutabaahDescriptionFinal: mutabaahDesc,
+              mutabaahStrengtheningAreas: mutabaahStrengthening,
+              mutabaahCoachingRecommendation: mutabaahCoaching,
+              tahfidzNotesFinal: tahfidzLoadError ? undefined : tahfidzNotes,
+              tahfidzRecommendation: tahfidzLoadError ? undefined : tahfidzRec,
+              targetStatus,
+              action,
+              reason,
+              actor,
+            });
+
+      if (AUDIT_WORTHY_ACTIONS.includes(action)) {
+        await recordAuditLog({
+          schoolId,
+          academicYearId,
+          actorUid: actor.uid,
+          actorName: actor.name,
+          actorRole: actor.role,
+          action: `report_${action}`,
+          entityType: 'integratedReport',
+          entityId: result.reportId,
+          summary: `${selectedStudent.fullName} (${semester}): ${INTEGRATED_REPORT_STATUS_META[targetStatus].label} v${result.versionNumber}. ${reason}`.slice(0, 300),
+        });
+      }
+
       showToast({
         type: 'success',
         title: `Status rapor: ${INTEGRATED_REPORT_STATUS_META[targetStatus].label}`,
@@ -496,6 +728,15 @@ export function IntegratedReportReviewPage() {
   }
 
   async function handleSyncFamily() {
+    if (!canManageReports) {
+      showToast({
+        type: 'error',
+        title: 'Akses ditolak',
+        description:
+          'Hanya Guru PAI aktif pada sekolah ini (atau Admin Utama) yang dapat menautkan akses keluarga pada rapor.',
+      });
+      return;
+    }
     if (!existingReport || !linkedFamily) return;
     setSaving(true);
     try {
@@ -534,110 +775,107 @@ export function IntegratedReportReviewPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
-            Rapor &amp; Laporan Perkembangan PAI
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Pemeriksaan, persetujuan, penerbitan, dan arsip rapor dengan pemisahan tegas antara{' '}
-            <strong>Akademik</strong> dan <strong>Mutaba&apos;ah</strong>.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Muat Ulang
-          </button>
-          <button
-            type="button"
-            onClick={() => setPrintMode('class_recap')}
-            disabled={classRecapRows.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Cetak Rekap Kelas (A4 Landscape)
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumb={[{ label: 'Laporan' }, { label: 'Rapor Terpadu PAI' }]}
+        title="Rapor & Laporan Perkembangan Peserta Didik"
+        description="Pemeriksaan, persetujuan, penerbitan, dan arsip rapor dengan pemisahan tegas antara Akademik PAI, Mutaba'ah, dan Tahfidz."
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              disabled={loading}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-brand-50 hover:border-brand-300 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Muat Ulang
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrintMode('class_recap')}
+              disabled={classRecapRows.length === 0}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700 transition-colors disabled:opacity-50"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Rekap Kelas (A4 Landscape)
+            </button>
+          </div>
+        }
+      />
 
       {/* Filters */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div>
-          <label htmlFor="ir-year" className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Tahun Ajaran
-          </label>
-          <select
-            id="ir-year"
-            value={academicYearId}
-            onChange={(e) => setViewYearId(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
-          >
-            {academicYears.map((y) => (
-              <option key={y.id} value={y.id}>
-                {y.name} {y.isActive ? '(Aktif)' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="ir-sem" className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Semester
-          </label>
-          <select
-            id="ir-sem"
-            value={semester}
-            onChange={(e) => setSemester(e.target.value as SemesterType)}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
-          >
-            <option value="ganjil">Ganjil</option>
-            <option value="genap">Genap</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor="ir-class" className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Kelas
-          </label>
-          <select
-            id="ir-class"
-            value={classFilter}
-            onChange={(e) => setClassFilter(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
-          >
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} (Fase {c.phase})
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="ir-stu" className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Peserta Didik
-          </label>
-          <select
-            id="ir-stu"
-            value={selectedStudentId}
-            onChange={(e) => setSelectedStudentId(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
-          >
-            {scopedStudents.map((s) => {
-              const st = savedReportByStudent.get(s.id)?.status || 'belum_dibuat';
-              return (
-                <option key={s.id} value={s.id}>
-                  {s.fullName} — {INTEGRATED_REPORT_STATUS_META[st].shortLabel}
+      <SurfaceCard padding="md">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label htmlFor="ir-year" className="block text-xs font-semibold text-ink-muted mb-1">
+              Tahun Ajaran
+            </label>
+            <select
+              id="ir-year"
+              value={academicYearId}
+              onChange={(e) => setViewYearId(e.target.value)}
+              className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            >
+              {academicYears.map((y) => (
+                <option key={y.id} value={y.id}>
+                  {y.name} {y.isActive ? '(Aktif)' : ''}
                 </option>
-              );
-            })}
-          </select>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ir-sem" className="block text-xs font-semibold text-ink-muted mb-1">
+              Semester
+            </label>
+            <select
+              id="ir-sem"
+              value={semester}
+              onChange={(e) => setSemester(e.target.value as SemesterType)}
+              className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            >
+              <option value="ganjil">Ganjil</option>
+              <option value="genap">Genap</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ir-class" className="block text-xs font-semibold text-ink-muted mb-1">
+              Kelas
+            </label>
+            <select
+              id="ir-class"
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            >
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} (Fase {c.phase})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ir-stu" className="block text-xs font-semibold text-ink-muted mb-1">
+              Peserta Didik
+            </label>
+            <select
+              id="ir-stu"
+              value={selectedStudentId}
+              onChange={(e) => setSelectedStudentId(e.target.value)}
+              className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            >
+              {scopedStudents.map((s) => {
+                const st = savedReportByStudent.get(s.id)?.status || 'belum_dibuat';
+                return (
+                  <option key={s.id} value={s.id}>
+                    {s.fullName} — {INTEGRATED_REPORT_STATUS_META[st].shortLabel}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
         </div>
-      </section>
+      </SurfaceCard>
 
       {/* Class status strip */}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
@@ -653,10 +891,12 @@ export function IntegratedReportReviewPage() {
         ).map((st) => (
           <div
             key={st}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center"
+            className="rounded-[var(--fig-radius-lg)] border border-line bg-surface px-3 py-2.5 text-center shadow-[var(--fig-shadow-xs)]"
           >
-            <p className="text-lg font-bold text-slate-900">{statusCounts[st]}</p>
-            <p className="text-[11px] text-slate-500">
+            <p className="font-mono text-lg font-bold tabular-nums text-ink">
+              {statusCounts[st]}
+            </p>
+            <p className="text-[11px] font-medium text-ink-muted">
               {INTEGRATED_REPORT_STATUS_META[st].shortLabel}
             </p>
           </div>
@@ -664,10 +904,10 @@ export function IntegratedReportReviewPage() {
       </div>
 
       {loading ? (
-        <LoadingState message="Memuat data akademik, Mutaba'ah, dan arsip rapor..." />
+        <LoadingState message="Memuat data akademik, Mutaba'ah, Tahfidz, dan arsip rapor..." />
       ) : error ? (
         <ErrorState message={error} onRetry={() => void loadData()} />
-      ) : !selectedStudent || !computedAcademic || !computedMutabaah ? (
+      ) : !selectedStudent || !computedAcademic || !computedMutabaah || !computedTahfidz || !displayAcademicData || !displayMutabaahData || !displayTahfidzData ? (
         <EmptyState
           icon={<FileCheck2 className="h-5 w-5" />}
           title="Belum ada peserta didik di kelas ini"
@@ -675,116 +915,150 @@ export function IntegratedReportReviewPage() {
         />
       ) : (
         <div className="space-y-5">
-          {/* Selected student banner */}
-          <section className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900">
-                  {selectedStudent.fullName}
-                </h2>
-                <span
-                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${INTEGRATED_REPORT_STATUS_META[currentStatus].className}`}
-                >
-                  {INTEGRATED_REPORT_STATUS_META[currentStatus].label}
-                </span>
-                {existingReport && (
-                  <span className="text-xs text-slate-500">v{existingReport.versionNumber}</span>
-                )}
-              </div>
-              <p className="mt-0.5 text-xs text-slate-600">
-                {selectedClass?.name} · Fase {selectedClass?.phase} · NIS {selectedStudent.nis || '-'} / NISN{' '}
-                {selectedStudent.nisn || '-'} · Akun Keluarga:{' '}
-                {linkedFamily ? `${linkedFamily.familyCode} (${linkedFamily.relationshipLabel})` : 'Belum ditautkan'}
+          {!canManageReports && (
+            <div className="flex items-start gap-2.5 rounded-[var(--fig-radius-lg)] border border-sky-200 bg-islamic-blue p-3.5 text-xs text-sky-950">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-sky-700" aria-hidden="true" />
+              <p>
+                <strong className="font-semibold">Mode Baca Saja:</strong> Akun ini dapat meninjau dan mencetak rapor, namun hanya Guru PAI aktif pada sekolah ini (atau Admin Utama) yang berwenang membuat, mengubah, menyetujui, menerbitkan, atau merevisi rapor.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {existingReport &&
-                linkedFamily &&
-                existingReport.publishedFamilyId !== linkedFamily.familyId && (
+          )}
+
+          {/* Selected student banner */}
+          <SurfaceCard padding="md">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-lg font-bold text-ink">
+                    {selectedStudent.fullName}
+                  </h2>
+                  <StatusLabel tone={STATUS_TONE_MAP[currentStatus]}>
+                    {INTEGRATED_REPORT_STATUS_META[currentStatus].label}
+                  </StatusLabel>
+                  {existingReport && (
+                    <span className="font-mono text-xs font-semibold tabular-nums text-ink-muted">
+                      v{existingReport.versionNumber}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-ink-muted tabular-nums">
+                  {selectedClass?.name} · Fase {selectedClass?.phase} · NIS {selectedStudent.nis || '-'} / NISN{' '}
+                  {selectedStudent.nisn || '-'} · Akun Keluarga:{' '}
+                  {linkedFamily
+                    ? `${linkedFamily.familyCode} (${linkedFamily.relationshipLabel})`
+                    : 'Belum ditautkan'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {canManageReports &&
+                  existingReport &&
+                  linkedFamily &&
+                  existingReport.publishedFamilyId !== linkedFamily.familyId && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSyncFamily()}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] border border-sky-200 bg-islamic-blue px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 transition-colors"
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      Tautkan ke {linkedFamily.familyCode}
+                    </button>
+                  )}
+                {existingReport && (
                   <button
                     type="button"
-                    disabled={saving}
-                    onClick={() => void handleSyncFamily()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+                    onClick={() => setPrintMode('individual')}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brand-50 hover:border-brand-300 transition-colors"
                   >
-                    <Link2 className="h-3.5 w-3.5" />
-                    Tautkan ke {linkedFamily.familyCode}
+                    <Printer className="h-3.5 w-3.5" />
+                    Pratinjau / Cetak A4
                   </button>
                 )}
-              {existingReport && (
-                <button
-                  type="button"
-                  onClick={() => setPrintMode('individual')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  Cetak A4 Portrait
-                </button>
-              )}
+              </div>
             </div>
-          </section>
 
-          {/* STRICT SEPARATION: Side-by-side Academic vs Mutaba'ah */}
+            {/* Completeness warnings (only shown while editable draft/review) */}
+            {completenessWarnings.length > 0 && !isSnapshotLocked && (
+              <div className="mt-3 rounded-[var(--fig-radius-md)] border border-amber-200 bg-islamic-cream p-3 space-y-1">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+                  Catatan Kelengkapan Data Semester Ini
+                </p>
+                <ul className="list-disc pl-5 space-y-0.5 text-xs text-amber-950">
+                  {completenessWarnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </SurfaceCard>
+
+          {/* THREE STRICTLY SEPARATED REPORT PILLARS */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* PANEL A: AKADEMIK PAI */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Bagian A · Laporan Akademik PAI
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {ACADEMIC_SOURCE_LABELS[computedAcademic.academicSource]}
+            {/* BAGIAN A: AKADEMIK PAI */}
+            <SurfaceCard padding="md" className="space-y-4">
+              <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-sm font-bold text-ink">
+                      Bagian A · Laporan Akademik PAI
+                    </h3>
+                    {displayAcademicData.isFrozen && (
+                      <StatusLabel tone="info">Snapshot Terkunci</StatusLabel>
+                    )}
+                  </div>
+                  <p className="text-xs text-ink-muted">
+                    {ACADEMIC_SOURCE_LABELS[displayAcademicData.academicSource]}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="text-2xl font-bold text-slate-900">
-                    {computedAcademic.academicFinalScore !== null
-                      ? computedAcademic.academicFinalScore
+                  <p className="font-mono text-2xl font-bold tabular-nums text-ink">
+                    {displayAcademicData.academicFinalScore !== null
+                      ? displayAcademicData.academicFinalScore
                       : '-'}
                   </p>
-                  <p className="text-[11px] font-semibold text-toska-700">
-                    {computedAcademic.academicPredicateLabel}
+                  <p className="text-[11px] font-semibold text-brand-700">
+                    {displayAcademicData.academicPredicateLabel}
                   </p>
                 </div>
               </div>
 
-              <p className="text-xs text-slate-600">{computedAcademic.academicEvidenceSummary}</p>
+              <p className="text-xs text-ink-muted">{displayAcademicData.academicEvidenceSummary}</p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
-                  <p className="font-semibold text-emerald-900">
-                    TP Dikuasai ({computedAcademic.academicMasteredTps.length})
+                <div className="rounded-[var(--fig-radius-md)] border border-brand-200 bg-brand-50/55 p-3">
+                  <p className="font-semibold text-brand-900">
+                    TP Dikuasai ({displayAcademicData.academicMasteredTps.length})
                   </p>
-                  {computedAcademic.academicMasteredTps.length > 0 ? (
-                    <ul className="mt-1.5 list-disc pl-4 space-y-1 text-[11px] text-emerald-950">
-                      {computedAcademic.academicMasteredTps.slice(0, 5).map((tp, i) => (
+                  {displayAcademicData.academicMasteredTps.length > 0 ? (
+                    <ul className="mt-1.5 list-disc pl-4 space-y-1 text-[11px] text-ink">
+                      {displayAcademicData.academicMasteredTps.slice(0, 5).map((tp, i) => (
                         <li key={i}>{tp}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-1 text-[11px] text-slate-500">Belum ada TP tuntas.</p>
+                    <p className="mt-1 text-[11px] text-ink-muted">Belum ada TP tuntas.</p>
                   )}
                 </div>
-                <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+                <div className="rounded-[var(--fig-radius-md)] border border-amber-200 bg-islamic-cream p-3">
                   <p className="font-semibold text-amber-900">
-                    Perlu Penguatan ({computedAcademic.academicStrengtheningTps.length})
+                    Perlu Penguatan ({displayAcademicData.academicStrengtheningTps.length})
                   </p>
-                  {computedAcademic.academicStrengtheningTps.length > 0 ? (
+                  {displayAcademicData.academicStrengtheningTps.length > 0 ? (
                     <ul className="mt-1.5 list-disc pl-4 space-y-1 text-[11px] text-amber-950">
-                      {computedAcademic.academicStrengtheningTps.slice(0, 5).map((tp, i) => (
+                      {displayAcademicData.academicStrengtheningTps.slice(0, 5).map((tp, i) => (
                         <li key={i}>{tp}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-1 text-[11px] text-slate-500">Tidak ada TP remedial.</p>
+                    <p className="mt-1 text-[11px] text-ink-muted">Tidak ada TP remedial.</p>
                   )}
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label htmlFor="acad-desc" className="text-xs font-semibold text-slate-800">
+                  <label htmlFor="acad-desc" className="text-xs font-semibold text-ink">
                     Deskripsi Capaian Akademik (Dapat Diedit Guru)
                   </label>
                   <button
@@ -794,7 +1068,7 @@ export function IntegratedReportReviewPage() {
                       setAcademicDesc(computedAcademic.suggestedDescription);
                       setAcademicFollowUp(computedAcademic.suggestedFollowUp);
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-toska-700 hover:underline disabled:opacity-50"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline disabled:opacity-50"
                   >
                     <Sparkles className="h-3 w-3" />
                     Buat Draf Otomatis
@@ -807,12 +1081,12 @@ export function IntegratedReportReviewPage() {
                   disabled={fieldsDisabled}
                   value={academicDesc}
                   onChange={(e) => setAcademicDesc(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs leading-relaxed text-slate-900 disabled:bg-slate-50"
+                  className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-xs leading-relaxed text-ink disabled:bg-surface-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </div>
 
               <div>
-                <label htmlFor="acad-fu" className="block text-xs font-semibold text-slate-800 mb-1">
+                <label htmlFor="acad-fu" className="block text-xs font-semibold text-ink mb-1">
                   Rekomendasi Tindak Lanjut Pembelajaran
                 </label>
                 <textarea
@@ -822,63 +1096,70 @@ export function IntegratedReportReviewPage() {
                   disabled={fieldsDisabled}
                   value={academicFollowUp}
                   onChange={(e) => setAcademicFollowUp(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 disabled:bg-slate-50"
+                  className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-xs text-ink disabled:bg-surface-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </div>
-            </section>
+            </SurfaceCard>
 
-            {/* PANEL B: MUTABA'AH */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Bagian B · Laporan Mutaba&apos;ah (Pembiasaan)
-                  </h3>
-                  <p className="text-xs text-slate-500">
+            {/* BAGIAN B: MUTABA'AH */}
+            <SurfaceCard padding="md" className="space-y-4">
+              <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-sm font-bold text-ink">
+                      Bagian B · Laporan Mutaba&apos;ah (Pembiasaan)
+                    </h3>
+                    {displayMutabaahData.isFrozen && (
+                      <StatusLabel tone="info">Snapshot Terkunci</StatusLabel>
+                    )}
+                  </div>
+                  <p className="text-xs text-ink-muted">
                     Terpisah dari nilai akademik — tidak dikonversi menjadi angka rapor
                   </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="text-[11px] uppercase text-slate-500">Kategori SKL</p>
-                  <p className="text-sm font-bold text-slate-900">
-                    {computedMutabaah.mutabaahSklLabel}
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                    Kategori SKL
+                  </p>
+                  <p className="text-sm font-bold text-ink">
+                    {displayMutabaahData.mutabaahSklLabel}
                   </p>
                 </div>
               </div>
 
-              {!computedMutabaah.mutabaahDataSufficient && computedMutabaah.mutabaahDataWarning && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+              {!displayMutabaahData.mutabaahDataSufficient && displayMutabaahData.mutabaahDataWarning && (
+                <div className="flex items-start gap-2 rounded-[var(--fig-radius-md)] border border-amber-200 bg-islamic-cream p-3 text-xs text-amber-950">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" />
-                  <p>{computedMutabaah.mutabaahDataWarning}</p>
+                  <p>{displayMutabaahData.mutabaahDataWarning}</p>
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-2 text-[11px]">
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                  <p className="font-semibold text-slate-800">
-                    1. Informasi Orang Tua ({computedMutabaah.mutabaahHomeCount} catatan ·{' '}
-                    {computedMutabaah.mutabaahVerifiedReportCount} laporan terverifikasi)
+                <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-2.5">
+                  <p className="font-semibold text-ink">
+                    1. Informasi Orang Tua ({displayMutabaahData.mutabaahHomeCount} catatan ·{' '}
+                    {displayMutabaahData.mutabaahVerifiedReportCount} laporan terverifikasi)
                   </p>
-                  <p className="mt-0.5 text-slate-600">{computedMutabaah.mutabaahHomeInfoText}</p>
+                  <p className="mt-0.5 text-ink-muted">{displayMutabaahData.mutabaahHomeInfoText}</p>
                 </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                  <p className="font-semibold text-slate-800">
-                    2. Pengamatan Guru ({computedMutabaah.mutabaahSchoolCount} catatan)
+                <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-2.5">
+                  <p className="font-semibold text-ink">
+                    2. Pengamatan Guru ({displayMutabaahData.mutabaahSchoolCount} catatan)
                   </p>
-                  <p className="mt-0.5 text-slate-600">{computedMutabaah.mutabaahSchoolObsText}</p>
+                  <p className="mt-0.5 text-ink-muted">{displayMutabaahData.mutabaahSchoolObsText}</p>
                 </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                  <p className="font-semibold text-slate-800">
-                    3. Refleksi Peserta Didik ({computedMutabaah.mutabaahReflectionCount} catatan ·{' '}
-                    {computedMutabaah.mutabaahPortfolioCount} bukti portofolio)
+                <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-2.5">
+                  <p className="font-semibold text-ink">
+                    3. Refleksi Peserta Didik ({displayMutabaahData.mutabaahReflectionCount} catatan ·{' '}
+                    {displayMutabaahData.mutabaahPortfolioCount} bukti portofolio)
                   </p>
-                  <p className="mt-0.5 text-slate-600">{computedMutabaah.mutabaahReflectionText}</p>
+                  <p className="mt-0.5 text-ink-muted">{displayMutabaahData.mutabaahReflectionText}</p>
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label htmlFor="mut-desc" className="text-xs font-semibold text-slate-800">
+                  <label htmlFor="mut-desc" className="text-xs font-semibold text-ink">
                     Deskripsi Perkembangan Mutaba&apos;ah (Dapat Diedit Guru)
                   </label>
                   <button
@@ -889,7 +1170,7 @@ export function IntegratedReportReviewPage() {
                       setMutabaahStrengthening(computedMutabaah.suggestedStrengtheningAreas);
                       setMutabaahCoaching(computedMutabaah.suggestedCoachingRecommendation);
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-toska-700 hover:underline disabled:opacity-50"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline disabled:opacity-50"
                   >
                     <Sparkles className="h-3 w-3" />
                     Buat Draf Otomatis
@@ -902,13 +1183,13 @@ export function IntegratedReportReviewPage() {
                   disabled={fieldsDisabled}
                   value={mutabaahDesc}
                   onChange={(e) => setMutabaahDesc(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs leading-relaxed text-slate-900 disabled:bg-slate-50"
+                  className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-xs leading-relaxed text-ink disabled:bg-surface-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label htmlFor="mut-str" className="block text-xs font-semibold text-slate-800 mb-1">
+                  <label htmlFor="mut-str" className="block text-xs font-semibold text-ink mb-1">
                     Hal yang Perlu Diperkuat
                   </label>
                   <textarea
@@ -918,12 +1199,12 @@ export function IntegratedReportReviewPage() {
                     disabled={fieldsDisabled}
                     value={mutabaahStrengthening}
                     onChange={(e) => setMutabaahStrengthening(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 disabled:bg-slate-50"
+                    className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-xs text-ink disabled:bg-surface-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                   />
                 </div>
                 <div>
-                  <label htmlFor="mut-coach" className="block text-xs font-semibold text-slate-800 mb-1">
-                    Rekomendasi Pembinaan
+                  <label htmlFor="mut-coach" className="block text-xs font-semibold text-ink mb-1">
+                    Rekomendasi Pembinaan Rumah
                   </label>
                   <textarea
                     id="mut-coach"
@@ -932,15 +1213,155 @@ export function IntegratedReportReviewPage() {
                     disabled={fieldsDisabled}
                     value={mutabaahCoaching}
                     onChange={(e) => setMutabaahCoaching(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 disabled:bg-slate-50"
+                    className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-xs text-ink disabled:bg-surface-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                   />
                 </div>
               </div>
-            </section>
+            </SurfaceCard>
           </div>
 
-          {/* Workflow Action Bar */}
-          <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+          {/* BAGIAN C: LAPORAN TAHFIDZ */}
+          <SurfaceCard padding="md" className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
+              <div className="flex items-start gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--fig-radius-md)] bg-brand-100 text-brand-700">
+                  <BookOpen className="h-4.5 w-4.5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-ink">
+                    Bagian C · Laporan Tahfidz (Hafalan Al-Qur&apos;an)
+                  </h3>
+                  <p className="text-xs text-ink-muted">
+                    Hanya menghitung ayat terverifikasi lulus — setoran hafalan baru dipisahkan dari murajaah &amp; nilai akademik
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {displayTahfidzData.isFrozen ? (
+                  displayTahfidzData.hasSnapshot ? (
+                    <StatusLabel tone="info">Snapshot Terkunci</StatusLabel>
+                  ) : (
+                    <StatusLabel tone="neutral">Belum Termasuk Snapshot Lama</StatusLabel>
+                  )
+                ) : (
+                  <StatusLabel tone={displayTahfidzData.available ? 'success' : 'neutral'}>
+                    {displayTahfidzData.available ? 'Data Tersedia' : 'Belum Ada Setoran'}
+                  </StatusLabel>
+                )}
+              </div>
+            </div>
+
+            {tahfidzLoadError && !displayTahfidzData.isFrozen && (
+              <div className="flex items-start gap-2 rounded-[var(--fig-radius-md)] border border-amber-200 bg-islamic-cream p-3 text-xs text-amber-950">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" />
+                <p>
+                  Data setoran Tahfidz gagal dimuat sementara. Bagian A dan B tetap dapat diperiksa, namun snapshot Tahfidz tidak akan ditimpa sebelum data berhasil dimuat ulang.
+                </p>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              <div className="rounded-[var(--fig-radius-md)] border border-brand-200 bg-brand-50/55 p-3">
+                <p className="text-[11px] font-medium text-ink-muted">Ayat Terverifikasi</p>
+                <p className="mt-0.5 font-mono text-xl font-bold tabular-nums text-brand-800">
+                  {displayTahfidzData.verifiedVerses}
+                </p>
+              </div>
+              <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-3">
+                <p className="text-[11px] font-medium text-ink-muted">Surah Tuntas</p>
+                <p className="mt-0.5 font-mono text-xl font-bold tabular-nums text-ink">
+                  {displayTahfidzData.completedSurahCount}
+                </p>
+              </div>
+              <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-3">
+                <p className="text-[11px] font-medium text-ink-muted">Setoran Baru</p>
+                <p className="mt-0.5 font-mono text-xl font-bold tabular-nums text-ink">
+                  {displayTahfidzData.newSetoranCount}
+                </p>
+              </div>
+              <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-3">
+                <p className="text-[11px] font-medium text-ink-muted">Murajaah</p>
+                <p className="mt-0.5 font-mono text-xl font-bold tabular-nums text-ink">
+                  {displayTahfidzData.murajaahCount}
+                </p>
+              </div>
+              <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-3">
+                <p className="text-[11px] font-medium text-ink-muted">Perlu Ulang</p>
+                <p className="mt-0.5 font-mono text-xl font-bold tabular-nums text-amber-800">
+                  {displayTahfidzData.repeatCount}
+                </p>
+              </div>
+              <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-3">
+                <p className="text-[11px] font-medium text-ink-muted">Capaian Target</p>
+                <p className="mt-0.5 font-mono text-xl font-bold tabular-nums text-ink">
+                  {displayTahfidzData.targetVerseCount > 0
+                    ? `${displayTahfidzData.targetCoveredCount}/${displayTahfidzData.targetVerseCount}`
+                    : '-'}
+                </p>
+              </div>
+            </div>
+
+            {displayTahfidzData.completedSurahLabels.length > 0 && (
+              <p className="text-xs text-ink">
+                <strong className="font-semibold">Surah Tuntas Terverifikasi:</strong>{' '}
+                {displayTahfidzData.completedSurahLabels.join(', ')}
+              </p>
+            )}
+
+            <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted p-3 text-xs text-ink-muted">
+              <strong className="text-ink">Ringkasan Kualitas Bacaan:</strong>{' '}
+              {displayTahfidzData.qualitySummary || 'Belum tersedia catatan kualitas bacaan.'}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="thf-notes" className="text-xs font-semibold text-ink">
+                    Catatan Perkembangan Tahfidz (Dapat Diedit Guru)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={fieldsDisabled || tahfidzLoadError}
+                    onClick={() => {
+                      setTahfidzNotes(computedTahfidz.suggestedNotes);
+                      setTahfidzRec(computedTahfidz.suggestedRecommendation);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline disabled:opacity-50"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Buat Draf Otomatis
+                  </button>
+                </div>
+                <textarea
+                  id="thf-notes"
+                  rows={3}
+                  maxLength={1500}
+                  disabled={fieldsDisabled || tahfidzLoadError}
+                  value={tahfidzNotes}
+                  onChange={(e) => setTahfidzNotes(e.target.value)}
+                  className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-xs leading-relaxed text-ink disabled:bg-surface-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                />
+              </div>
+              <div>
+                <label htmlFor="thf-rec" className="block text-xs font-semibold text-ink mb-1.5">
+                  Rekomendasi Pendampingan Tahfidz Berikutnya
+                </label>
+                <textarea
+                  id="thf-rec"
+                  rows={3}
+                  maxLength={1000}
+                  disabled={fieldsDisabled || tahfidzLoadError}
+                  value={tahfidzRec}
+                  onChange={(e) => setTahfidzRec(e.target.value)}
+                  className="w-full rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-2 text-xs leading-relaxed text-ink disabled:bg-surface-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                />
+              </div>
+            </div>
+          </SurfaceCard>
+
+          {/* Workflow Action Bar (hidden for read-only secondary admin) */}
+          {canManageReports && (
+          <SurfaceCard padding="md" className="space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
               {(currentStatus === 'belum_dibuat' ||
                 currentStatus === 'draf' ||
@@ -957,7 +1378,7 @@ export function IntegratedReportReviewPage() {
                         'Menyimpan draf laporan terpadu'
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-brand-50 hover:border-brand-300 transition-colors disabled:opacity-60"
                   >
                     <Save className="h-4 w-4" />
                     Simpan Draf
@@ -972,7 +1393,7 @@ export function IntegratedReportReviewPage() {
                         'Mengirim laporan untuk pemeriksaan guru'
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-60"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] border border-sky-200 bg-islamic-blue px-3.5 py-2 text-xs font-semibold text-sky-900 hover:bg-sky-100 transition-colors disabled:opacity-60"
                   >
                     <ClipboardCheck className="h-4 w-4" />
                     Kirim Pemeriksaan
@@ -988,7 +1409,7 @@ export function IntegratedReportReviewPage() {
                           'Guru memeriksa dan menyetujui rapor'
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700 transition-colors disabled:opacity-60"
                     >
                       <CheckCircle2 className="h-4 w-4" />
                       Setujui Rapor
@@ -1009,7 +1430,7 @@ export function IntegratedReportReviewPage() {
                         'Menerbitkan rapor ke arsip & Portal Keluarga'
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-toska-600 px-4 py-2 text-xs font-semibold text-white hover:bg-toska-700 disabled:opacity-60"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 transition-colors disabled:opacity-60"
                   >
                     <Send className="h-4 w-4" />
                     Terbitkan Rapor
@@ -1024,7 +1445,7 @@ export function IntegratedReportReviewPage() {
                         title: 'Batalkan Persetujuan Rapor',
                       })
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] border border-amber-300 bg-islamic-cream px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
                   >
                     <RotateCcw className="h-4 w-4" />
                     Batalkan Persetujuan
@@ -1043,7 +1464,7 @@ export function IntegratedReportReviewPage() {
                       title: 'Buat Revisi Rapor Terbit (Versi Baru)',
                     })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--fig-radius-md)] border border-amber-300 bg-islamic-cream px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Revisi Rapor Terbit (v{(existingReport?.versionNumber || 1) + 1})
@@ -1052,7 +1473,7 @@ export function IntegratedReportReviewPage() {
             </div>
 
             {reasonPromptTarget && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 space-y-2">
+              <div className="rounded-[var(--fig-radius-md)] border border-amber-200 bg-islamic-cream p-3.5 space-y-2.5">
                 <p className="text-xs font-bold text-amber-950">{reasonPromptTarget.title}</p>
                 <p className="text-[11px] text-amber-900">
                   Versi sebelumnya tetap tersimpan permanen di arsip riwayat rapor. Tuliskan alasan perubahan:
@@ -1063,7 +1484,7 @@ export function IntegratedReportReviewPage() {
                   value={reasonInput}
                   onChange={(e) => setReasonInput(e.target.value)}
                   placeholder="Contoh: Koreksi redaksi deskripsi capaian TP 4.2"
-                  className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-slate-900"
+                  className="w-full rounded-[var(--fig-radius-md)] border border-amber-300 bg-surface px-3 py-2 text-xs text-ink focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
                 <div className="flex items-center gap-2">
                   <button
@@ -1076,7 +1497,7 @@ export function IntegratedReportReviewPage() {
                         reasonInput
                       )
                     }
-                    className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                    className="rounded-[var(--fig-radius-md)] bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
                   >
                     Konfirmasi Perubahan
                   </button>
@@ -1086,66 +1507,70 @@ export function IntegratedReportReviewPage() {
                       setReasonPromptTarget(null);
                       setReasonInput('');
                     }}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+                    className="rounded-[var(--fig-radius-md)] border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted"
                   >
                     Batal
                   </button>
                 </div>
               </div>
             )}
-          </section>
+          </SurfaceCard>
+          )}
 
           {/* Version & Audit History */}
           {existingReport && (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+            <SurfaceCard padding="md" className="space-y-3">
               <div className="flex items-center gap-2">
-                <History className="h-4 w-4 text-slate-500" />
-                <h3 className="text-sm font-bold text-slate-900">
+                <History className="h-4 w-4 text-brand-700" aria-hidden="true" />
+                <h3 className="font-display text-sm font-bold text-ink">
                   Arsip Versi &amp; Riwayat Persetujuan
                 </h3>
               </div>
               {historyLoading ? (
-                <p className="text-xs text-slate-500">Memuat riwayat versi...</p>
+                <p className="text-xs text-ink-muted">Memuat riwayat versi...</p>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div className="space-y-2">
-                    <p className="font-semibold text-slate-700">Versi Tersimpan ({versions.length})</p>
+                    <p className="font-semibold text-ink">Versi Tersimpan ({versions.length})</p>
                     {versions.length === 0 ? (
-                      <p className="text-slate-500">Belum ada snapshot versi.</p>
+                      <p className="text-ink-muted">Belum ada snapshot versi.</p>
                     ) : (
-                      <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                      <div className="divide-y divide-line rounded-[var(--fig-radius-md)] border border-line bg-surface">
                         {versions.slice(0, 6).map((v) => (
                           <div key={v.id} className="p-2.5">
-                            <div className="flex items-center justify-between font-semibold text-slate-900">
+                            <div className="flex flex-wrap items-center justify-between gap-1 font-semibold text-ink">
                               <span>
                                 v{v.versionNumber} ·{' '}
                                 {INTEGRATED_REPORT_STATUS_META[v.statusAtVersion].shortLabel}
                               </span>
-                              <span className="text-[11px] font-normal text-slate-500">
-                                Akademik: {v.academicFinalScore ?? '-'} · SKL: {v.mutabaahSklCategory}
+                              <span className="font-mono text-[11px] font-normal tabular-nums text-ink-muted">
+                                Akd: {v.academicFinalScore ?? '-'} · SKL: {v.mutabaahSklCategory}
+                                {typeof v.tahfidzVerifiedVerseCount === 'number'
+                                  ? ` · Thf: ${v.tahfidzVerifiedVerseCount} ay`
+                                  : ''}
                               </span>
                             </div>
-                            <p className="mt-0.5 text-[11px] text-slate-600">{v.changeReason}</p>
-                            <p className="mt-0.5 text-[10px] text-slate-400">Oleh {v.actorName}</p>
+                            <p className="mt-0.5 text-[11px] text-ink-muted">{v.changeReason}</p>
+                            <p className="mt-0.5 text-[10px] text-ink-muted">Oleh {v.actorName}</p>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
                   <div className="space-y-2">
-                    <p className="font-semibold text-slate-700">Log Persetujuan ({approvals.length})</p>
+                    <p className="font-semibold text-ink">Log Persetujuan ({approvals.length})</p>
                     {approvals.length === 0 ? (
-                      <p className="text-slate-500">Belum ada log persetujuan.</p>
+                      <p className="text-ink-muted">Belum ada log persetujuan.</p>
                     ) : (
-                      <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                      <div className="divide-y divide-line rounded-[var(--fig-radius-md)] border border-line bg-surface">
                         {approvals.slice(0, 8).map((a) => (
                           <div key={a.id} className="p-2.5">
-                            <p className="font-semibold text-slate-900">
+                            <p className="font-semibold text-ink">
                               {a.action.replace(/_/g, ' ')} →{' '}
                               {INTEGRATED_REPORT_STATUS_META[a.toStatus].shortLabel} (v{a.versionNumber})
                             </p>
-                            <p className="mt-0.5 text-[11px] text-slate-600">{a.reason}</p>
-                            <p className="mt-0.5 text-[10px] text-slate-400">
+                            <p className="mt-0.5 text-[11px] text-ink-muted">{a.reason}</p>
+                            <p className="mt-0.5 text-[10px] text-ink-muted">
                               Oleh {a.actorName} ({a.actorRole})
                             </p>
                           </div>
@@ -1156,17 +1581,17 @@ export function IntegratedReportReviewPage() {
                 </div>
               )}
               {existingReport.publishedAtIso && (
-                <p className="text-[11px] text-toska-700">
+                <p className="text-[11px] font-medium text-brand-700">
                   Diterbitkan pada {formatIndonesianDate(existingReport.publishedAtIso.slice(0, 10))} oleh{' '}
                   {existingReport.publishedByName}.
                 </p>
               )}
-            </section>
+            </SurfaceCard>
           )}
         </div>
       )}
 
-      {/* Print Modal */}
+      {/* Print Modals */}
       {printMode === 'individual' && existingReport && (
         <IntegratedReportPrintView
           mode="individual"

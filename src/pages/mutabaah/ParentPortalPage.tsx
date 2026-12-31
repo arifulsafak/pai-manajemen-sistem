@@ -777,11 +777,19 @@ export function ParentPortalPage() {
                               {publishedReports[0].className}
                             </p>
                             <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-                              Nilai Akhir:{' '}
+                              Nilai Akademik:{' '}
                               <strong className="font-mono text-brand-700">
                                 {publishedReports[0].academicFinalScore ?? '-'}
                               </strong>{' '}
                               ({publishedReports[0].academicPredicateLabel})
+                              {typeof publishedReports[0].tahfidzDataAvailable === 'boolean' && (
+                                <>
+                                  {' · '}Tahfidz:{' '}
+                                  <strong className="font-mono text-ink">
+                                    {publishedReports[0].tahfidzVerifiedVerseCount ?? 0} ayat
+                                  </strong>
+                                </>
+                              )}
                             </p>
                           </div>
                           <button
@@ -932,6 +940,52 @@ export function ParentPortalPage() {
                                   <strong className="text-ink">Rekomendasi pembinaan:</strong>{' '}
                                   {rep.mutabaahCoachingRecommendation}
                                 </p>
+                              )}
+                            </div>
+
+                            <div className="rounded-[var(--fig-radius-md)] border border-line bg-islamic-blue/45 p-3.5 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-xs font-bold text-ink">
+                                  C. Laporan Tahfidz (Terpisah)
+                                </p>
+                                {typeof rep.tahfidzDataAvailable === 'boolean' && (
+                                  <span className="font-mono text-xs font-bold tabular-nums text-ink">
+                                    {rep.tahfidzVerifiedVerseCount ?? 0} ayat ·{' '}
+                                    {rep.tahfidzCompletedSurahCount ?? 0} surah tuntas
+                                  </span>
+                                )}
+                              </div>
+                              {typeof rep.tahfidzDataAvailable !== 'boolean' ? (
+                                <p className="text-xs italic text-ink-muted">
+                                  Rapor ini diterbitkan sebelum integrasi ringkasan Tahfidz pada arsip rapor. Silakan buka tab Tahfidz untuk melihat riwayat setoran ananda.
+                                </p>
+                              ) : (
+                                <>
+                                  <p className="text-xs text-ink-muted tabular-nums">
+                                    Setoran baru: <strong className="text-ink">{rep.tahfidzNewSetoranCount ?? 0}</strong>
+                                    {' · '}Murajaah: <strong className="text-ink">{rep.tahfidzMurajaahCount ?? 0}</strong>
+                                    {(rep.tahfidzRepeatCount ?? 0) > 0 && (
+                                      <>
+                                        {' · '}Perlu ulang: <strong className="text-amber-800">{rep.tahfidzRepeatCount}</strong>
+                                      </>
+                                    )}
+                                  </p>
+                                  {(rep.tahfidzCompletedSurahLabels?.length ?? 0) > 0 && (
+                                    <p className="text-xs text-ink">
+                                      <strong>Surah tuntas:</strong>{' '}
+                                      {rep.tahfidzCompletedSurahLabels!.join(', ')}
+                                    </p>
+                                  )}
+                                  <p className="text-xs leading-relaxed text-ink whitespace-pre-line">
+                                    {rep.tahfidzNotesFinal || rep.tahfidzNotesDraft || '-'}
+                                  </p>
+                                  {rep.tahfidzRecommendation && (
+                                    <p className="pt-0.5 text-xs leading-relaxed text-ink-muted">
+                                      <strong className="text-ink">Rekomendasi pendampingan:</strong>{' '}
+                                      {rep.tahfidzRecommendation}
+                                    </p>
+                                  )}
+                                </>
                               )}
                             </div>
                           </article>
