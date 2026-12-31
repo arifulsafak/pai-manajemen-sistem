@@ -25,6 +25,29 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= maxLen && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isIsoDate(v) {
+      return v is string && v.size() == 10 && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isSem(v) {
+      return v in ['ganjil', 'genap'];
+    }
+
+    function isPhase(v) {
+      return v in ['A', 'B', 'C'];
+    }
+
+    function hasAuditMeta(d) {
+      return isValidShortId(d.createdBy, 128)
+        && isValidShortId(d.updatedBy, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function schoolExists(schoolId) {
+      return exists(/databases/$(database)/documents/schools/$(schoolId));
+    }
+
     function isOptionalString(data, field, maxLen) {
       return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
     }
@@ -63,6 +86,14 @@ service cloud.firestore {
 
     function isSchoolMember(schoolId) {
       return isBootstrappedAdmin() || (isActiveUser() && profileData().schoolId == schoolId);
+    }
+
+    function canGetSchoolDoc(schoolId, docId) {
+      return isSignedIn() && isValidId(schoolId) && isValidId(docId) && isSchoolMember(schoolId);
+    }
+
+    function isSchoolDoc(schoolId) {
+      return isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
     }
 
     function isSchoolAdmin(schoolId) {
@@ -143,28 +174,22 @@ service cloud.firestore {
         && data.paiTeacherName is string && data.paiTeacherName.size() <= 120
         && isOptionalString(data, 'paiTeacherNip', 40)
         && isOptionalId(data, 'activeAcademicYearId', 80)
-        && isValidShortId(data.createdBy, 128)
-        && isValidShortId(data.updatedBy, 128)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && hasAuditMeta(data);
     }
 
     function isValidAcademicYear(data) {
       return isValidShortId(data.schoolId, 80)
         && data.name is string && data.name.size() == 9 && data.name.matches('^[0-9]{4}/[0-9]{4}$')
-        && data.startDate is string && data.startDate.size() == 10 && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && data.endDate is string && data.endDate.size() == 10 && data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isIsoDate($1)
+        && isIsoDate($1)
         && data.startDate < data.endDate
-        && data.activeSemester in ['ganjil', 'genap']
+        && isSem(data.activeSemester)
         && data.curriculumType is string && data.curriculumType.size() >= 2 && data.curriculumType.size() <= 80
         && data.status in ['active', 'inactive', 'archived']
         && data.isActive is bool
         && isOptionalString(data, 'notes', 500)
         && isOptionalId(data, 'clientTxId', 80)
-        && isValidShortId(data.createdBy, 128)
-        && isValidShortId(data.updatedBy, 128)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && hasAuditMeta(data);
     }
 
     function isValidAdminTask(data) {
@@ -172,14 +197,11 @@ service cloud.firestore {
         && isValidShortId(data.academicYearId, 80)
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
         && data.category in ['kurikulum', 'jurnal', 'asesmen', 'tahfidz', 'administrasi']
-        && data.dueDate is string && data.dueDate.size() == 10 && data.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isIsoDate($1)
         && data.status in ['pending', 'completed']
         && isOptionalString(data, 'notes', 400)
         && isOptionalId(data, 'clientTxId', 80)
-        && isValidShortId(data.createdBy, 128)
-        && isValidShortId(data.updatedBy, 128)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && hasAuditMeta(data);
     }
 
     function isValidAuditLog(data) {
@@ -297,7 +319,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && incoming().keys().hasOnly(['schoolId', 'name', 'startDate', 'endDate', 'activeSemester', 'curriculumType', 'status', 'isActive', 'notes', 'clientTxId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -333,8 +355,8 @@ service cloud.firestore {
       // /schools/{schoolId}/adminTasks/{taskId}
       // ----------------------------------------------------------------
       match /adminTasks/{taskId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(taskId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -347,7 +369,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && incoming().keys().hasOnly(['schoolId', 'academicYearId', 'title', 'category', 'dueDate', 'status', 'notes', 'clientTxId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -375,7 +397,7 @@ service cloud.firestore {
       // ----------------------------------------------------------------
       match /auditLogs/{logId} {
         allow get: if isSignedIn() && isValidId(schoolId) && isValidId(logId) && isSchoolAdmin(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -399,14 +421,11 @@ service cloud.firestore {
         return isValidShortId(data.schoolId, 80)
           && data.grade is int && data.grade >= 1 && data.grade <= 6
           && data.name is string && data.name.size() >= 2 && data.name.size() <= 40
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && isOptionalString(data, 'homeroomTeacher', 120)
           && (!('capacity' in data) || (data.capacity is int && data.capacity >= 1 && data.capacity <= 100))
           && data.isActive is bool
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidStudent(data) {
@@ -425,10 +444,7 @@ service cloud.firestore {
           && isOptionalString(data, 'photoURL', 500)
           && isOptionalString(data, 'notes', 400)
           && isOptionalId(data, 'clientTxId', 80)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidEnrollment(data) {
@@ -440,20 +456,17 @@ service cloud.firestore {
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
           && data.status in ['active', 'promoted', 'retained', 'graduated', 'transferred', 'inactive']
-          && data.enrolledAt is string && data.enrolledAt.size() == 10 && data.enrolledAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && isOptionalString(data, 'notes', 300)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // ----------------------------------------------------------------
       // /schools/{schoolId}/classes/{classId}
       // ----------------------------------------------------------------
       match /classes/{classId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(classId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -466,7 +479,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && incoming().keys().hasOnly(['schoolId', 'grade', 'name', 'phase', 'homeroomTeacher', 'capacity', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -489,8 +502,8 @@ service cloud.firestore {
       // /schools/{schoolId}/students/{studentId}
       // ----------------------------------------------------------------
       match /students/{studentId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(studentId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -504,7 +517,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().keys().hasAll(['schoolId', 'fullName', 'nis', 'nisn', 'gender', 'birthPlace', 'birthDate', 'currentClassId', 'currentGrade', 'isActive', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
           && incoming().keys().hasOnly(['schoolId', 'fullName', 'nis', 'nisn', 'gender', 'birthPlace', 'birthDate', 'currentClassId', 'currentGrade', 'isActive', 'status', 'guardianName', 'photoURL', 'notes', 'clientTxId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -530,8 +543,8 @@ service cloud.firestore {
       // /schools/{schoolId}/enrollments/{enrollmentId}
       // ----------------------------------------------------------------
       match /enrollments/{enrollmentId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(enrollmentId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -544,7 +557,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && incoming().keys().hasOnly(['schoolId', 'studentId', 'academicYearId', 'academicYearName', 'classId', 'className', 'grade', 'status', 'enrolledAt', 'notes', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -585,54 +598,45 @@ service cloud.firestore {
       function isValidCurriculumItem(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && data.element is string && data.element.size() >= 2 && data.element.size() <= 60
           && data.code is string && data.code.size() >= 2 && data.code.size() <= 30
           && data.cpText is string && data.cpText.size() >= 5 && data.cpText.size() <= 2000
           && data.sourceDocument is string && data.sourceDocument.size() >= 2 && data.sourceDocument.size() <= 200
           && isOptionalHttpUrl(data, 'sourceUrl', 500)
           && isOptionalString(data, 'notes', 400)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidLearningObjective(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
           && isValidShortId(data.curriculumItemId, 80)
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && data.grade is int && data.grade >= 1 && data.grade <= 6
           && data.element is string && data.element.size() >= 2 && data.element.size() <= 60
           && data.code is string && data.code.size() >= 2 && data.code.size() <= 30
           && data.description is string && data.description.size() >= 5 && data.description.size() <= 1000
           && data.atpOrder is int && data.atpOrder >= 1 && data.atpOrder <= 200
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && data.jpAllocation is int && data.jpAllocation >= 0 && data.jpAllocation <= 100
           && isOptionalString(data, 'sourceReference', 200)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidMaterial(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
           && isValidShortId(data.learningObjectiveId, 80)
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
           && data.summary is string && data.summary.size() <= 1000
           && data.jpAllocation is int && data.jpAllocation >= 0 && data.jpAllocation <= 100
           && isOptionalString(data, 'resourceRef', 300)
           && isOptionalHttpUrl(data, 'resourceUrl', 500)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidLearningPlan(data) {
@@ -640,26 +644,23 @@ service cloud.firestore {
           && isValidShortId(data.academicYearId, 80)
           && data.planType in ['prota', 'prosem']
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
-          && data.semester in ['ganjil', 'genap']
+          && isPhase(data.phase)
+          && isSem(data.semester)
           && isValidShortId(data.learningObjectiveId, 80)
           && data.materialTitle is string && data.materialTitle.size() >= 1 && data.materialTitle.size() <= 160
           && data.jpAllocation is int && data.jpAllocation >= 1 && data.jpAllocation <= 100
           && data.month is string && data.month.size() <= 20
           && data.weekRange is string && data.weekRange.size() <= 30
           && isOptionalString(data, 'notes', 300)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // ----------------------------------------------------------------
       // /schools/{schoolId}/curriculumItems/{itemId}
       // ----------------------------------------------------------------
       match /curriculumItems/{itemId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(itemId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
           && isValidId(itemId)
@@ -688,8 +689,8 @@ service cloud.firestore {
       // /schools/{schoolId}/learningObjectives/{tpId}
       // ----------------------------------------------------------------
       match /learningObjectives/{tpId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(tpId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
           && isValidId(tpId)
@@ -720,8 +721,8 @@ service cloud.firestore {
       // /schools/{schoolId}/materials/{materialId}
       // ----------------------------------------------------------------
       match /materials/{materialId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(materialId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
           && isValidId(materialId)
@@ -751,8 +752,8 @@ service cloud.firestore {
       // /schools/{schoolId}/learningPlans/{planId} (Prota & Prosem)
       // ----------------------------------------------------------------
       match /learningPlans/{planId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(planId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
           && isValidId(planId)
@@ -786,16 +787,13 @@ service cloud.firestore {
           && isValidShortId(data.academicYearId, 80)
           && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
           && data.category in ['efektif', 'asesmen', 'libur', 'kegiatan', 'keagamaan', 'rapor']
-          && data.semester in ['ganjil', 'genap']
-          && data.startDate is string && data.startDate.size() == 10 && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && data.endDate is string && data.endDate.size() == 10 && data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isSem(data.semester)
+          && isIsoDate($1)
+          && isIsoDate($1)
           && data.startDate <= data.endDate
           && data.affectsTeaching is bool
           && isOptionalString(data, 'notes', 400)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidTeachingSchedule(data) {
@@ -804,8 +802,8 @@ service cloud.firestore {
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
-          && data.semester in ['ganjil', 'genap']
+          && isPhase(data.phase)
+          && isSem(data.semester)
           && data.dayOfWeek is int && data.dayOfWeek >= 1 && data.dayOfWeek <= 6
           && data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
           && data.endTime is string && data.endTime.size() == 5 && data.endTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
@@ -813,10 +811,7 @@ service cloud.firestore {
           && data.jpCount is int && data.jpCount >= 1 && data.jpCount <= 10
           && isOptionalString(data, 'room', 60)
           && isOptionalString(data, 'notes', 300)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidLessonModule(data) {
@@ -829,8 +824,8 @@ service cloud.firestore {
           && isOptionalId(data, 'materialId', 80)
           && isOptionalId(data, 'classId', 80)
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
-          && data.semester in ['ganjil', 'genap']
+          && isPhase(data.phase)
+          && isSem(data.semester)
           && data.jpAllocation is int && data.jpAllocation >= 1 && data.jpAllocation <= 100
           && data.meetingCount is int && data.meetingCount >= 1 && data.meetingCount <= 20
           && data.status in ['draft', 'ready', 'archived']
@@ -849,18 +844,15 @@ service cloud.firestore {
           && data.loveCurriculumNotes is string && data.loveCurriculumNotes.size() <= 2000
           && data.sourceDocument is string && data.sourceDocument.size() <= 200
           && isOptionalHttpUrl(data, 'sourceUrl', 500)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // ----------------------------------------------------------------
       // /schools/{schoolId}/academicEvents/{eventId}
       // ----------------------------------------------------------------
       match /academicEvents/{eventId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(eventId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
           && isValidId(eventId)
@@ -890,8 +882,8 @@ service cloud.firestore {
       // /schools/{schoolId}/teachingSchedules/{scheduleId}
       // ----------------------------------------------------------------
       match /teachingSchedules/{scheduleId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(scheduleId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
           && isValidId(scheduleId)
@@ -922,8 +914,8 @@ service cloud.firestore {
       // /schools/{schoolId}/lessonModules/{moduleId}
       // ----------------------------------------------------------------
       match /lessonModules/{moduleId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(moduleId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isMemberCreateMeta(incoming(), schoolId)
           && isValidId(moduleId)
@@ -970,12 +962,12 @@ service cloud.firestore {
       function isValidTeachingJournal(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
-          && data.semester in ['ganjil', 'genap']
+          && isPhase(data.phase)
+          && isSem(data.semester)
           && data.jpCount is int && data.jpCount >= 1 && data.jpCount <= 10
           && isValidShortId(data.learningObjectiveId, 80)
           && isOptionalId(data, 'lessonModuleId', 80)
@@ -992,10 +984,7 @@ service cloud.firestore {
           && data.attendanceSummary.alpha is int && data.attendanceSummary.alpha >= 0
           && data.attendanceSummary.total is int && data.attendanceSummary.total >= 0
           && data.attendanceRecords is map && data.attendanceRecords.size() <= 100
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidQuestionBankItem(data) {
@@ -1003,8 +992,8 @@ service cloud.firestore {
           && isValidShortId(data.academicYearId, 80)
           && isValidShortId(data.learningObjectiveId, 80)
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
-          && data.semester in ['ganjil', 'genap']
+          && isPhase(data.phase)
+          && isSem(data.semester)
           && data.element is string && data.element.size() >= 2 && data.element.size() <= 60
           && data.questionType in ['pg', 'isian', 'uraian', 'praktik', 'proyek', 'lisan']
           && data.cognitiveLevel in ['C1', 'C2', 'C3', 'C4', 'C5', 'C6']
@@ -1015,10 +1004,7 @@ service cloud.firestore {
           && data.answerKey is string && data.answerKey.size() <= 1000
           && data.maxScore is int && data.maxScore >= 1 && data.maxScore <= 100
           && isOptionalString(data, 'sourceReference', 200)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidAssessment(data) {
@@ -1029,20 +1015,17 @@ service cloud.firestore {
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
-          && data.semester in ['ganjil', 'genap']
+          && isPhase(data.phase)
+          && isSem(data.semester)
           && isValidShortId(data.learningObjectiveId, 80)
-          && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && data.maxScore is int && data.maxScore >= 1 && data.maxScore <= 100
           && data.kktpScore is int && data.kktpScore >= 0 && data.kktpScore <= data.maxScore
           && data.weight is int && data.weight >= 1 && data.weight <= 100
           && data.description is string && data.description.size() <= 1000
           && data.rubricCriteria is list && data.rubricCriteria.size() <= 15
           && data.questionIds is list && data.questionIds.size() <= 100
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidScore(data) {
@@ -1053,7 +1036,7 @@ service cloud.firestore {
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
           && isValidShortId(data.classId, 80)
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.learningObjectiveId, 80)
           && (data.rawScore is int || data.rawScore is float) && data.rawScore >= 0 && data.rawScore <= 100
           && data.hasRemedial is bool
@@ -1065,10 +1048,7 @@ service cloud.firestore {
           && data.feedback is string && data.feedback.size() <= 500
           && data.revisionCount is int && data.revisionCount >= 1
           && data.lastChangeReason is string && data.lastChangeReason.size() <= 200
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidScoreHistory(data) {
@@ -1093,8 +1073,8 @@ service cloud.firestore {
       // /schools/{schoolId}/teachingJournals/{journalId}
       // ----------------------------------------------------------------
       match /teachingJournals/{journalId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(journalId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1113,7 +1093,7 @@ service cloud.firestore {
             'reflection', 'followUp', 'attendanceSummary', 'attendanceRecords',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1140,8 +1120,8 @@ service cloud.firestore {
       // /schools/{schoolId}/questionBank/{questionId}
       // ----------------------------------------------------------------
       match /questionBank/{questionId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(questionId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1159,7 +1139,7 @@ service cloud.firestore {
             'indicator', 'prompt', 'options', 'answerKey', 'maxScore',
             'sourceReference', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1186,8 +1166,8 @@ service cloud.firestore {
       // /schools/{schoolId}/assessments/{assessmentId}
       // ----------------------------------------------------------------
       match /assessments/{assessmentId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(assessmentId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1205,7 +1185,7 @@ service cloud.firestore {
             'maxScore', 'kktpScore', 'weight', 'description', 'rubricCriteria',
             'questionIds', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1232,7 +1212,7 @@ service cloud.firestore {
       // ----------------------------------------------------------------
       match /scores/{scoreId} {
         allow get: if isSignedIn() && isValidId(schoolId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1251,7 +1231,7 @@ service cloud.firestore {
             'enrichmentNote', 'feedback', 'revisionCount', 'lastChangeReason',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1280,8 +1260,8 @@ service cloud.firestore {
       // /schools/{schoolId}/scoreHistory/{historyId} (Append-only)
       // ----------------------------------------------------------------
       match /scoreHistory/{historyId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(historyId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1311,16 +1291,16 @@ service cloud.firestore {
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && isOptionalId(data, 'studentId', 128)
           && isOptionalString(data, 'studentName', 150)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114
           && data.surahName is string && data.surahName.size() >= 2 && data.surahName.size() <= 60
           && data.startVerse is int && data.startVerse >= 1 && data.startVerse <= 286
           && data.endVerse is int && data.endVerse >= data.startVerse && data.endVerse <= 286
           && data.verseCount is int && data.verseCount == (data.endVerse - data.startVerse + 1)
-          && (!('dueDate' in data) || data.dueDate == '' || (data.dueDate is string && data.dueDate.size() == 10 && data.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          && (!('dueDate' in data) || data.dueDate == '' || (isIsoDate($1)))
           && isOptionalString(data, 'notes', 400)
           && isOptionalString(data, 'programId', 60)
           && (!('juzNumber' in data) || data.juzNumber == null || (data.juzNumber is int && data.juzNumber >= 1 && data.juzNumber <= 30))
@@ -1337,10 +1317,7 @@ service cloud.firestore {
           && isOptionalString(data, 'deactivatedReason', 250)
           && (!('revisionCount' in data) || (data.revisionCount is int && data.revisionCount >= 1 && data.revisionCount <= 200))
           && isOptionalString(data, 'lastChangeReason', 250)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidTahfidzRecord(data) {
@@ -1351,10 +1328,10 @@ service cloud.firestore {
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
-          && data.semester in ['ganjil', 'genap']
+          && isPhase(data.phase)
+          && isSem(data.semester)
           && isOptionalId(data, 'targetId', 80)
-          && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && data.entryType in ['setoran', 'murajaah']
           && data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114
           && data.surahName is string && data.surahName.size() >= 2 && data.surahName.size() <= 60
@@ -1371,10 +1348,7 @@ service cloud.firestore {
           && data.status in ['lulus', 'ulang']
           && data.notes is string && data.notes.size() <= 600
           && data.examinerName is string && data.examinerName.size() >= 2 && data.examinerName.size() <= 120
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // ----------------------------------------------------------------
@@ -1431,7 +1405,7 @@ service cloud.firestore {
             'deactivatedAtIso', 'deactivatedReason', 'revisionCount',
             'lastChangeReason', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1538,7 +1512,7 @@ service cloud.firestore {
             'predicate', 'status', 'notes', 'examinerName', 'createdAt',
             'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1575,24 +1549,21 @@ service cloud.firestore {
           && data.semester in ['ganjil', 'genap', 'tahunan']
           && data.gradeScope is string && data.gradeScope.size() >= 1 && data.gradeScope.size() <= 40
           && isOptionalString(data, 'documentNumber', 80)
-          && (!('documentDate' in data) || data.documentDate == '' || (data.documentDate is string && data.documentDate.size() == 10 && data.documentDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          && (!('documentDate' in data) || data.documentDate == '' || (isIsoDate($1)))
           && data.storageType in ['external_link', 'physical_archive']
           && isOptionalHttpUrl(data, 'fileUrl', 500)
           && isOptionalString(data, 'fileFormat', 20)
           && data.status in ['aktif', 'arsip']
           && isOptionalString(data, 'notes', 500)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // ----------------------------------------------------------------
       // /schools/{schoolId}/documentArchives/{docId}
       // ----------------------------------------------------------------
       match /documentArchives/{docId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(docId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1610,7 +1581,7 @@ service cloud.firestore {
             'fileUrl', 'fileFormat', 'status', 'notes',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1638,12 +1609,12 @@ service cloud.firestore {
       function isValidAttendanceSession(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
-          && data.semester in ['ganjil', 'genap']
+          && isPhase(data.phase)
+          && isSem(data.semester)
           && isOptionalString(data, 'sessionLabel', 80)
           && data.records is map && data.records.size() <= 100
           && data.studentNotes is map && data.studentNotes.size() <= 100
@@ -1656,18 +1627,15 @@ service cloud.firestore {
           && data.summary.total is int && data.summary.total == (data.summary.hadir + data.summary.sakit + data.summary.izin + data.summary.alpha)
           && isOptionalString(data, 'notes', 400)
           && data.recordedByName is string && data.recordedByName.size() >= 2 && data.recordedByName.size() <= 120
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // ----------------------------------------------------------------
       // /schools/{schoolId}/attendanceSessions/{sessionId}
       // ----------------------------------------------------------------
       match /attendanceSessions/{sessionId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(sessionId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1685,7 +1653,7 @@ service cloud.firestore {
             'studentNotes', 'summary', 'notes', 'recordedByName',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1729,16 +1697,13 @@ service cloud.firestore {
           && data.isDefault is bool
           && data.isActive is bool
           && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 500
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidAttitudeObservation(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
@@ -1749,7 +1714,7 @@ service cloud.firestore {
           && isValidAttitudeAspectCode(data.aspectCode)
           && isValidShortId(data.indicatorId, 128)
           && data.indicatorText is string && data.indicatorText.size() >= 3 && data.indicatorText.size() <= 300
-          && data.observationDate is string && data.observationDate.size() == 10 && data.observationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && data.observationType in ['observasi_langsung', 'pembiasaan', 'pembelajaran', 'kelompok', 'keagamaan', 'refleksi_diri']
           && data.context is string && data.context.size() <= 250
           && data.factualEvidence is string && data.factualEvidence.size() <= 1000
@@ -1762,16 +1727,13 @@ service cloud.firestore {
           && data.observerName is string && data.observerName.size() >= 2 && data.observerName.size() <= 120
           && data.revisionCount is int && data.revisionCount >= 1
           && data.lastChangeReason is string && data.lastChangeReason.size() <= 250
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidAttitudeAssessment(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && isValidShortId(data.teacherId, 128)
@@ -1780,10 +1742,7 @@ service cloud.firestore {
           && isOptionalString(data, 'lockedByName', 120)
           && isOptionalString(data, 'periodLabel', 100)
           && isOptionalString(data, 'unlockReason', 300)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidAttitudeDescription(data) {
@@ -1799,16 +1758,13 @@ service cloud.firestore {
           && data.combinedText is string && data.combinedText.size() <= 2500
           && data.isApproved is bool
           && isOptionalString(data, 'approvedByName', 120)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // /schools/{schoolId}/attitudeIndicators/{indicatorId}
       match /attitudeIndicators/{indicatorId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(indicatorId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1825,7 +1781,7 @@ service cloud.firestore {
             'isDefault', 'isActive', 'orderIndex', 'createdAt', 'updatedAt',
             'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1848,8 +1804,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/attitudeObservations/{observationId}
       match /attitudeObservations/{observationId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(observationId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1869,7 +1825,7 @@ service cloud.firestore {
             'observerId', 'observerName', 'revisionCount', 'lastChangeReason',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1896,8 +1852,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/attitudeAssessments/{assessmentId}
       match /attitudeAssessments/{assessmentId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(assessmentId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1915,7 +1871,7 @@ service cloud.firestore {
             'periodLabel', 'unlockReason', 'createdAt', 'updatedAt',
             'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1941,8 +1897,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/attitudeDescriptions/{descriptionId}
       match /attitudeDescriptions/{descriptionId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(descriptionId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -1960,7 +1916,7 @@ service cloud.firestore {
             'combinedText', 'isApproved', 'approvedByName', 'createdAt',
             'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -1991,7 +1947,7 @@ service cloud.firestore {
       function isValidGradeImportBatch(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.category in ['sumatif', 'praktik', 'proyek', 'sikap', 'kedisiplinan', 'tahfidz', 'pembiasaan', 'rekap_kelas']
@@ -2009,10 +1965,7 @@ service cloud.firestore {
           && data.skippedRows is int && data.skippedRows >= 0 && data.skippedRows <= 500
           && data.errorRows is int && data.errorRows >= 0 && data.errorRows <= 500
           && data.status in ['completed', 'partial', 'cancelled']
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidGradeImportError(data) {
@@ -2034,12 +1987,12 @@ service cloud.firestore {
       function isValidDisciplineRecord(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
-          && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && data.hadirCount is int && data.hadirCount >= 0 && data.hadirCount <= 366
           && data.sakitCount is int && data.sakitCount >= 0 && data.sakitCount <= 366
           && data.izinCount is int && data.izinCount >= 0 && data.izinCount <= 366
@@ -2050,38 +2003,32 @@ service cloud.firestore {
           && data.disciplineNotes is string && data.disciplineNotes.size() <= 400
           && data.source in ['manual', 'import', 'attendance_sync']
           && data.importBatchId is string && data.importBatchId.size() <= 128
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidHabituationRecord(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
           && data.activityName is string && data.activityName.size() >= 2 && data.activityName.size() <= 120
-          && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && data.participationStatus in ['rutin', 'sering', 'mulai', 'perlu_bimbingan', 'btd']
           && data.frequency is int && data.frequency >= 0 && data.frequency <= 366
           && isValidOptionalRubricScore(data.qualityScore)
           && data.notes is string && data.notes.size() <= 400
           && data.source in ['manual', 'import']
           && data.importBatchId is string && data.importBatchId.size() <= 128
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // /schools/{schoolId}/gradeImportBatches/{batchId}
       match /gradeImportBatches/{batchId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(batchId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2100,7 +2047,7 @@ service cloud.firestore {
             'totalRows', 'validRows', 'importedRows', 'updatedRows', 'skippedRows',
             'errorRows', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -2122,8 +2069,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradeImportErrors/{errorId} (Append-only)
       match /gradeImportErrors/{errorId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(errorId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2137,7 +2084,7 @@ service cloud.firestore {
             'schoolId', 'academicYearId', 'batchId', 'rowNumber',
             'studentRef', 'reason', 'severity', 'createdAt', 'createdBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if false;
         allow delete: if false;
@@ -2145,8 +2092,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/disciplineRecords/{recordId}
       match /disciplineRecords/{recordId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(recordId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2165,7 +2112,7 @@ service cloud.firestore {
             'agreementScore', 'disciplineNotes', 'source', 'importBatchId',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -2191,8 +2138,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/habituationRecords/{recordId}
       match /habituationRecords/{recordId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(recordId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2210,7 +2157,7 @@ service cloud.firestore {
             'participationStatus', 'frequency', 'qualityScore', 'notes',
             'source', 'importBatchId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -2253,7 +2200,7 @@ service cloud.firestore {
       function isValidGradebookWeightConfig(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && data.classId is string && data.classId.size() <= 80 && data.classId.matches('^[a-zA-Z0-9_\\-]*$')
           && data.presetLabel is string && data.presetLabel.size() >= 2 && data.presetLabel.size() <= 80
           && data.academicWeight is int && data.academicWeight >= 0 && data.academicWeight <= 100
@@ -2269,16 +2216,13 @@ service cloud.firestore {
           && data.kktpThreshold is int && data.kktpThreshold >= 0 && data.kktpThreshold <= 100
           && data.changeReason is string && data.changeReason.size() <= 300
           && data.version is int && data.version >= 1 && data.version <= 10000
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidGradebookExemption(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
@@ -2289,16 +2233,13 @@ service cloud.firestore {
           && data.approvedByName is string && data.approvedByName.size() <= 120
           && data.approvedAtIso is string && data.approvedAtIso.size() <= 40
           && data.isActive is bool
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidGradebookFinalReport(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
@@ -2332,16 +2273,13 @@ service cloud.firestore {
           && data.finalizedAtIso is string && data.finalizedAtIso.size() <= 40
           && data.reopenReason is string && data.reopenReason.size() <= 300
           && data.revisionNumber is int && data.revisionNumber >= 1 && data.revisionNumber <= 10000
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidGradebookChangeLog(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && data.classId is string && data.classId.size() <= 80 && data.classId.matches('^[a-zA-Z0-9_\\-]*$')
           && data.entityType in ['weight_config', 'exemption', 'final_report']
           && isValidShortId(data.entityId, 128)
@@ -2358,8 +2296,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradebookWeightConfigs/{configId}
       match /gradebookWeightConfigs/{configId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(configId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2379,7 +2317,7 @@ service cloud.firestore {
             'kktpThreshold', 'changeReason', 'version',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -2406,8 +2344,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradebookExemptions/{exemptionId}
       match /gradebookExemptions/{exemptionId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(exemptionId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2425,7 +2363,7 @@ service cloud.firestore {
             'approvedByName', 'approvedAtIso', 'isActive',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -2451,8 +2389,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradebookFinalReports/{reportId} (Terminal Lock on 'finalized')
       match /gradebookFinalReports/{reportId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(reportId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2477,7 +2415,7 @@ service cloud.firestore {
             'finalizedBy', 'finalizedByName', 'finalizedAtIso', 'reopenReason',
             'revisionNumber', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -2527,8 +2465,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/gradebookChangeLogs/{logId} (Immutable Append-Only)
       match /gradebookChangeLogs/{logId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(logId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2543,7 +2481,7 @@ service cloud.firestore {
             'entityId', 'action', 'actorUid', 'actorName', 'actorRole',
             'summary', 'previousValue', 'newValue', 'reason', 'createdAt'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if false;
         allow delete: if false;
@@ -2554,7 +2492,7 @@ service cloud.firestore {
       // ----------------------------------------------------------------
       function isValidMutabaahIndicator(data) {
         return isValidShortId(data.schoolId, 80)
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && data.category in ['ibadah', 'alquran', 'doa_zikir', 'akhlak', 'sosial', 'lingkungan', 'kepemimpinan']
           && data.label is string && data.label.size() >= 3 && data.label.size() <= 120
           && data.description is string && data.description.size() <= 350
@@ -2562,23 +2500,20 @@ service cloud.firestore {
           && data.isDefault is bool
           && data.isActive is bool
           && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 500
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidMutabaahRecord(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
-          && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && isValidShortId(data.indicatorId, 128)
           && data.indicatorLabel is string && data.indicatorLabel.size() >= 3 && data.indicatorLabel.size() <= 120
           && data.indicatorCategory in ['ibadah', 'alquran', 'doa_zikir', 'akhlak', 'sosial', 'lingkungan', 'kepemimpinan']
@@ -2596,23 +2531,20 @@ service cloud.firestore {
           && isOptionalString(data, 'deleteReason', 250)
           && isOptionalId(data, 'replacedByRecordId', 128)
           && isOptionalId(data, 'familyAccountId', 128)
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidMutabaahChangeLog(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.recordId, 128)
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
           && isValidShortId(data.classId, 80)
           && isValidShortId(data.indicatorId, 128)
           && data.indicatorLabel is string && data.indicatorLabel.size() >= 3 && data.indicatorLabel.size() <= 120
-          && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
           && data.action in ['create', 'edit', 'move_correct', 'soft_delete', 'restore']
           && data.previousValue is string && data.previousValue.size() <= 500
           && data.newValue is string && data.newValue.size() <= 500
@@ -2643,7 +2575,7 @@ service cloud.firestore {
             'defaultLocation', 'isDefault', 'isActive', 'orderIndex',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if isVerified()
           && isValidId(schoolId)
@@ -2694,7 +2626,7 @@ service cloud.firestore {
             'deletedBy', 'deletedByName', 'deleteReason', 'replacedByRecordId',
             'familyAccountId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId))
+          && schoolExists(schoolId)
           && (
             ((isSchoolTeacher(schoolId) || isSchoolAdmin(schoolId)) && incoming().observationSource != 'PORTAL_ORANG_TUA')
             || (
@@ -2753,8 +2685,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahChangeLogs/{logId} (Immutable Append-Only Audit Trail)
       match /mutabaahChangeLogs/{logId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(logId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -2771,7 +2703,7 @@ service cloud.firestore {
             'newValue', 'reason', 'actorUid', 'actorName', 'actorRole',
             'createdAt'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if false;
         allow delete: if false;
@@ -2783,15 +2715,15 @@ service cloud.firestore {
       function isValidMutabaahHomeReport(data) {
         return isValidShortId(data.schoolId, 80)
           && isValidShortId(data.academicYearId, 80)
-          && data.semester in ['ganjil', 'genap']
+          && isSem(data.semester)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
-          && data.weekStart is string && data.weekStart.size() == 10 && data.weekStart.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && data.weekEnd is string && data.weekEnd.size() == 10 && data.weekEnd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isIsoDate($1)
+          && isIsoDate($1)
           && data.weekStart <= data.weekEnd
           && data.channel in ['KARTU_CETAK', 'PORTAL_ORANG_TUA']
           && data.status in ['draft', 'masuk', 'perlu_klarifikasi', 'terverifikasi']
@@ -2815,10 +2747,7 @@ service cloud.firestore {
           && data.emptyCount is int && data.emptyCount >= 0 && data.emptyCount <= 500
           && data.revisionCount is int && data.revisionCount >= 1 && data.revisionCount <= 100
           && data.lastChangeReason is string && data.lastChangeReason.size() <= 250
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       // /schools/{schoolId}/mutabaahHomeReports/{reportId} (No hard delete; locked after verification)
@@ -2854,7 +2783,7 @@ service cloud.firestore {
             'revisionCount', 'lastChangeReason', 'createdAt', 'updatedAt',
             'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId))
+          && schoolExists(schoolId)
           && (
             ((isSchoolTeacher(schoolId) || isSchoolAdmin(schoolId)) && incoming().channel == 'KARTU_CETAK')
             || (
@@ -2952,10 +2881,7 @@ service cloud.firestore {
           && data.deactivatedAtIso is string && data.deactivatedAtIso.size() <= 40
           && data.deactivatedReason is string && data.deactivatedReason.size() <= 250
           && data.notes is string && data.notes.size() <= 400
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidFamilyLink(data) {
@@ -2967,7 +2893,7 @@ service cloud.firestore {
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
-          && data.phase in ['A', 'B', 'C']
+          && isPhase(data.phase)
           && data.relationshipLabel is string && data.relationshipLabel.size() >= 2 && data.relationshipLabel.size() <= 40
           && data.isActive is bool
           && data.linkedAtIso is string && data.linkedAtIso.size() <= 40
@@ -2975,10 +2901,7 @@ service cloud.firestore {
           && (data.movedFromFamilyId == '' || isValidShortId(data.movedFromFamilyId, 128))
           && (data.movedToFamilyId == '' || isValidShortId(data.movedToFamilyId, 128))
           && data.reason is string && data.reason.size() <= 250
-          && isValidShortId(data.createdBy, 128)
-          && isValidShortId(data.updatedBy, 128)
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
+          && hasAuditMeta(data);
       }
 
       function isValidFamilyLinkLog(data) {
@@ -3017,7 +2940,7 @@ service cloud.firestore {
             'isActive', 'deactivatedAtIso', 'deactivatedReason', 'notes',
             'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
         allow update: if isVerified() && isValidId(schoolId) && isValidId(familyId)
           && isValidFamilyAccount(incoming())
           && incoming().schoolId == existing().schoolId
@@ -3061,7 +2984,7 @@ service cloud.firestore {
             'movedToFamilyId', 'reason', 'createdAt', 'updatedAt',
             'createdBy', 'updatedBy'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
         allow update: if isVerified() && isValidId(schoolId) && isValidId(linkId) && isSchoolAdmin(schoolId)
           && isValidFamilyLink(incoming())
           && incoming().schoolId == existing().schoolId && incoming().familyId == existing().familyId
@@ -3079,8 +3002,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/familyLinkLogs/{logId} (Immutable append-only; Admin-only create)
       match /familyLinkLogs/{logId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(logId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
 
         allow create: if isVerified()
           && isValidId(schoolId)
@@ -3095,7 +3018,7 @@ service cloud.firestore {
             'action', 'previousValue', 'newValue', 'reason',
             'actorUid', 'actorName', 'actorRole', 'createdAt'
           ])
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
 
         allow update: if false;
         allow delete: if false;
@@ -3105,7 +3028,7 @@ service cloud.firestore {
       // Mutaba'ah Digital PAI — Stage 4: Refleksi, SKL, Tindak Lanjut & Portofolio
       // ----------------------------------------------------------------
       function isIsoDateStr(v) {
-        return v is string && v.size() == 10 && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+        return isIsoDate($1);
       }
 
       function isOptIsoDateStr(v) {
@@ -3131,11 +3054,11 @@ service cloud.firestore {
       function isValidM4Base(d) {
         return isValidShortId(d.schoolId, 80)
           && isValidShortId(d.academicYearId, 80)
-          && d.semester in ['ganjil', 'genap']
+          && isSem(d.semester)
           && isValidShortId(d.classId, 80)
           && isValidStrBound(d.className, 2, 40)
           && d.grade is int && d.grade >= 1 && d.grade <= 6
-          && d.phase in ['A', 'B', 'C']
+          && isPhase(d.phase)
           && isValidShortId(d.studentId, 128)
           && isValidStrBound(d.studentName, 2, 150)
           && isValidShortId(d.createdBy, 128)
@@ -3153,7 +3076,7 @@ service cloud.firestore {
           && d.updatedBy == request.auth.uid
           && d.createdAt == request.time
           && d.updatedAt == request.time
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
       }
 
       function isM4UpdateMeta(d, e, schoolId) {
@@ -3247,8 +3170,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahReflections/{reflectionId}
       match /mutabaahReflections/{reflectionId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(reflectionId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(reflectionId)
           && isValidMutabaahReflection(incoming())
@@ -3280,8 +3203,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahSklAssessments/{assessmentId}
       match /mutabaahSklAssessments/{assessmentId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(assessmentId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(assessmentId)
           && isValidMutabaahSklAssessment(incoming())
@@ -3332,8 +3255,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahFollowUps/{followUpId}
       match /mutabaahFollowUps/{followUpId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(followUpId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(followUpId)
           && isValidMutabaahFollowUp(incoming())
@@ -3363,8 +3286,8 @@ service cloud.firestore {
 
       // /schools/{schoolId}/mutabaahPortfolioItems/{itemId} (No hard delete — archive instead)
       match /mutabaahPortfolioItems/{itemId} {
-        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(itemId) && isSchoolMember(schoolId);
-        allow list: if isSchoolMember(schoolId) && resource.data.schoolId == schoolId;
+        allow get: if canGetSchoolDoc(schoolId, $1);
+        allow list: if isSchoolDoc(schoolId);
         allow create: if isM4CreateMeta(incoming(), schoolId)
           && isValidId(itemId)
           && isValidMutabaahPortfolioItem(incoming())
@@ -3581,7 +3504,7 @@ service cloud.firestore {
           && isValidId(reportId)
           && isSchoolTeacher(schoolId)
           && isValidReportCreate(request.resource.data, schoolId)
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
         allow update: if isVerified()
           && isValidId(schoolId)
           && isValidId(reportId)
@@ -3606,7 +3529,7 @@ service cloud.firestore {
           && incoming().statusAtVersion in ['draf', 'menunggu_pemeriksaan', 'disetujui', 'diterbitkan', 'direvisi']
           && isOptScore100(incoming().academicFinalScore)
           && isValidStrBound(incoming().changeReason, 0, 300)
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
         allow update, delete: if false;
       }
 
@@ -3621,7 +3544,7 @@ service cloud.firestore {
           && incoming().action in ['buat_draf', 'simpan_draf', 'kirim_pemeriksaan', 'setujui', 'terbitkan', 'batalkan_persetujuan', 'minta_revisi', 'sinkron_keluarga']
           && incoming().toStatus in ['draf', 'menunggu_pemeriksaan', 'disetujui', 'diterbitkan', 'direvisi']
           && isValidStrBound(incoming().reason, 0, 300)
-          && exists(/databases/$(database)/documents/schools/$(schoolId));
+          && schoolExists(schoolId);
         allow update, delete: if false;
       }
 
