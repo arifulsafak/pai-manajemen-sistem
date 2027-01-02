@@ -25,7 +25,7 @@ import {
 
 type AuthMode = 'login' | 'register' | 'reset';
 
-const HERO_IMAGE = '/src/assets/images/login_school_arch_1798290395591.jpg';
+const HERO_IMAGE = '/assets/aistudio/_Pngtree_al-masjid_an-nabawi_or_prophet_s_20155981_4ec8c58b.jpg';
 
 export function LoginPage() {
   const {
@@ -121,72 +121,71 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas lg:grid lg:grid-cols-12 overflow-x-clip">
-      {/* Left architectural showcase panel */}
-      <aside className="relative hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between overflow-hidden bg-brand-900 p-10 xl:p-12 text-white">
+    <div className="relative min-h-screen bg-brand-950 lg:grid lg:grid-cols-12 overflow-x-clip">
+      {/* Full-page Masjid Nabawi background */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         {!imgFailed ? (
           <img
             src={HERO_IMAGE}
-            alt="Halaman sekolah bernuansa Islami modern"
-            referrerPolicy="no-referrer"
+            alt=""
             onError={() => setImgFailed(true)}
-            className="absolute inset-0 h-full w-full object-cover"
+            className="h-full w-full object-cover object-center"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-brand-950 via-brand-900 to-brand-700" />
+          <div className="h-full w-full bg-gradient-to-br from-brand-950 via-brand-900 to-brand-700" />
         )}
-        <div
-          className="absolute inset-0 bg-gradient-to-t from-brand-950/95 via-brand-900/74 to-brand-950/60"
-          aria-hidden="true"
-        />
+        <div className="absolute inset-0 bg-gradient-to-tr from-brand-950/75 via-brand-900/35 to-brand-950/45" />
+      </div>
 
-        <div className="relative z-10 flex items-center gap-3.5">
-          <BrandMark className="h-11 w-11 shrink-0" variant="light" />
-          <div>
+      {/* Left architectural showcase panel */}
+      <aside className="relative z-10 hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between p-10 xl:p-12 text-white">
+        <div className="flex items-center gap-3.5">
+          <BrandMark className="h-11 w-11 shrink-0 drop-shadow-sm" variant="light" />
+          <div className="drop-shadow-sm">
             <p className="font-display text-base font-bold tracking-tight text-white">
               PAI Management System
             </p>
-            <p className="text-xs text-brand-100/90">
+            <p className="text-xs text-white/90">
               {DEFAULT_SCHOOL_NAME} · NPSN {DEFAULT_SCHOOL_NPSN}
             </p>
           </div>
         </div>
 
-        <div className="relative z-10 max-w-xl">
+        <div className="max-w-xl rounded-2xl bg-brand-950/45 backdrop-blur-sm border border-white/15 p-6 xl:p-8 shadow-lg">
           <h1 className="font-display text-3xl xl:text-4xl font-bold leading-tight text-white">
             Ruang kerja akademik terpadu untuk guru Pendidikan Agama Islam.
           </h1>
-          <p className="mt-4 text-sm xl:text-base text-brand-50/90 leading-relaxed">
+          <p className="mt-4 text-sm xl:text-base text-white/90 leading-relaxed">
             Kelola tahun ajaran, perencanaan pembelajaran, jurnal mengajar, asesmen, hingga
             Jurnal Tahfidz &amp; Mutaba&apos;ah Digital kelas I sampai VI dalam satu sistem
             terpadu online dan offline.
           </p>
 
-          <div className="mt-8 grid grid-cols-3 gap-6 border-t border-white/20 pt-6 text-sm">
+          <div className="mt-7 grid grid-cols-3 gap-6 border-t border-white/25 pt-5 text-sm">
             <div>
               <p className="font-mono text-lg font-semibold tabular-nums text-white">Kelas I–VI</p>
-              <p className="mt-0.5 text-xs text-brand-100/80">Jenjang Sekolah Dasar</p>
+              <p className="mt-0.5 text-xs text-white/80">Jenjang Sekolah Dasar</p>
             </div>
             <div>
               <p className="font-mono text-lg font-semibold tabular-nums text-white">Hybrid</p>
-              <p className="mt-0.5 text-xs text-brand-100/80">Cache &amp; antrean lokal</p>
+              <p className="mt-0.5 text-xs text-white/80">Cache &amp; antrean lokal</p>
             </div>
             <div>
               <p className="font-mono text-lg font-semibold tabular-nums text-white">RBAC</p>
-              <p className="mt-0.5 text-xs text-brand-100/80">Akses Guru &amp; Admin</p>
+              <p className="mt-0.5 text-xs text-white/80">Akses Guru &amp; Admin</p>
             </div>
           </div>
         </div>
 
-        <div className="relative z-10 flex items-center gap-2 text-xs text-brand-100/85">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-brand-300" />
+        <div className="flex items-center gap-2 text-xs text-white/90 drop-shadow-sm">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-brand-200" />
           <span>Dilindungi autentikasi Firebase &amp; aturan akses berbasis peran.</span>
         </div>
       </aside>
 
       {/* Right login workspace */}
-      <main className="flex min-h-screen lg:col-span-6 xl:col-span-5 flex-col justify-between px-5 py-6 sm:px-10 sm:py-8 lg:px-12 bg-surface">
-        <div className="flex items-center justify-between gap-3">
+      <main className="relative z-10 flex min-h-screen lg:col-span-6 xl:col-span-5 flex-col justify-between px-4 py-6 sm:px-8 sm:py-8 lg:px-10">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface/90 backdrop-blur-md border border-white/60 px-3.5 py-2 shadow-sm">
           <div className="flex items-center gap-2.5 lg:hidden min-w-0">
             <BrandMark className="h-9 w-9 shrink-0" variant="dark" />
             <div className="min-w-0">
@@ -214,7 +213,7 @@ export function LoginPage() {
           </div>
         </div>
 
-        <div className="mx-auto w-full max-w-sm py-8">
+        <div className="mx-auto my-6 w-full max-w-md rounded-2xl border border-white/65 bg-surface/92 p-6 sm:p-8 shadow-2xl backdrop-blur-md">
           {/* Switcher Akun Sekolah vs Portal Keluarga */}
           <div
             role="tablist"
@@ -573,7 +572,7 @@ export function LoginPage() {
           )}
         </div>
 
-        <footer className="flex items-center justify-between gap-4 border-t border-line pt-4 text-xs text-ink-muted">
+        <footer className="flex items-center justify-between gap-4 rounded-xl bg-surface/90 backdrop-blur-md border border-white/60 px-4 py-2.5 text-xs text-ink-muted shadow-sm">
           <span className="inline-flex items-center gap-1.5">
             <BookOpen className="h-3.5 w-3.5 text-brand-600" />
             PAI &amp; Budi Pekerti

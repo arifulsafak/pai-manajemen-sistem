@@ -13,6 +13,7 @@ import {
 import { db } from '../services/firebase';
 import { OperationType, handleFirestoreError } from '../services/errorHandler';
 import { generateClientTxId } from '../utils/syncLogic';
+import { normalizeStudentPhotoUrl } from '../utils/studentPhotoUtils';
 import type {
   AcademicYear,
   ClassRoom,
@@ -123,6 +124,7 @@ export async function createStudentWithEnrollment(params: {
     isActive: input.status === 'active',
     status: input.status,
     guardianName: input.guardianName.trim(),
+    photoURL: normalizeStudentPhotoUrl(input.photoURL),
     notes: input.notes.trim(),
     clientTxId: txId,
     createdAt: serverTimestamp(),
@@ -189,6 +191,7 @@ export async function updateStudent(params: {
       isActive: input.status === 'active',
       status: input.status,
       guardianName: input.guardianName.trim(),
+      photoURL: normalizeStudentPhotoUrl(input.photoURL),
       notes: input.notes.trim(),
       clientTxId: generateClientTxId(),
       updatedAt: serverTimestamp(),

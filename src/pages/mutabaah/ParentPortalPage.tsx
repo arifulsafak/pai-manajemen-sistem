@@ -22,6 +22,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
+import { StudentAvatar } from '../../components/StudentAvatar';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { EmptyState, ErrorState, LoadingState } from '../../components/StateViews';
 import {
@@ -402,9 +403,19 @@ export function ParentPortalPage() {
   if (!familyAccount) return null;
 
   return (
-    <div className="min-h-screen bg-canvas pb-16 overflow-x-clip">
+    <div className="relative min-h-screen bg-canvas pb-16 overflow-x-clip">
+      {/* Decorative Islamic geometric background (hidden when printing) */}
+      <div className="print:hidden pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+        <img
+          src="/assets/aistudio/_Pngtree_islamic_geometric_patterns_and_moon_20523091_79c2a158.jpg"
+          alt=""
+          className="h-full w-full object-cover object-right-top"
+        />
+        <div className="absolute inset-0 bg-canvas/25" />
+      </div>
+
       {/* Compact mobile-first header — zero school admin menus */}
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2.5 px-4 py-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandMark className="h-9 w-9 shrink-0 object-contain" variant="dark" />
@@ -447,7 +458,7 @@ export function ParentPortalPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-5 px-4 pt-5">
+      <main className="relative z-10 mx-auto max-w-3xl space-y-5 px-4 pt-5">
         {/* 1. Family identity card */}
         <SurfaceCard variant="mint" padding="md" className="space-y-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -503,8 +514,13 @@ export function ParentPortalPage() {
                   Pilih Anak ({activeLinks.length})
                 </p>
                 {selectedChild && (
-                  <p className="text-xs font-medium text-brand-700 truncate">
-                    Aktif: {selectedChild.studentName}
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 truncate">
+                    <StudentAvatar
+                      name={selectedChild.studentName}
+                      photoURL={selectedChild.studentPhotoURL}
+                      size="xs"
+                    />
+                    <span className="truncate">Aktif: {selectedChild.studentName}</span>
                   </p>
                 )}
               </div>
@@ -521,20 +537,27 @@ export function ParentPortalPage() {
                       type="button"
                       onClick={() => setSelectedStudentId(child.studentId)}
                       aria-pressed={selected}
-                      className={`min-h-[60px] rounded-[var(--fig-radius-lg)] border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${
+                      className={`min-h-[68px] rounded-[var(--fig-radius-lg)] border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${
                         selected
                           ? 'border-brand-600 bg-brand-100/60 shadow-[var(--fig-shadow-xs)]'
                           : 'border-line bg-surface hover:border-brand-200 hover:bg-brand-50/35'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2.5">
-                        <div className="min-w-0">
-                          <p className="truncate font-display text-sm font-bold text-ink">
-                            {child.studentName}
-                          </p>
-                          <p className="mt-0.5 truncate text-xs text-ink-muted">
-                            {child.className} · Fase {child.phase} · {child.relationshipLabel}
-                          </p>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <StudentAvatar
+                            name={child.studentName}
+                            photoURL={child.studentPhotoURL}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-display text-sm font-bold text-ink">
+                              {child.studentName}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-ink-muted">
+                              {child.className} · Fase {child.phase} · {child.relationshipLabel}
+                            </p>
+                          </div>
                         </div>
                         {selected && (
                           <CheckCircle2

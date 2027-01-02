@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pencil, History } from 'lucide-react';
 import { Modal } from '../../components/Modal';
+import { StudentAvatar } from '../../components/StudentAvatar';
 import { listEnrollmentsForStudent } from '../../repositories/studentRepository';
 import { TableSkeleton } from '../../components/StateViews';
 import {
@@ -55,6 +56,26 @@ export function StudentProfileModal({
       size="lg"
     >
       <div className="space-y-6">
+        <div className="flex items-center gap-4 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+          <StudentAvatar
+            name={student.fullName}
+            photoURL={student.photoURL}
+            size="xl"
+          />
+          <div className="min-w-0">
+            <p className="text-base font-bold text-slate-900 truncate">{student.fullName}</p>
+            <p className="text-xs text-slate-600">
+              {currentClass?.name || `Kelas ${student.currentGrade}`}
+              {currentClass ? ` · Fase ${currentClass.phase}` : ''}
+              {' · '}
+              {STUDENT_STATUS_LABELS[student.status]}
+            </p>
+            <p className="mt-1 text-xs font-mono tabular-nums text-slate-500">
+              NIS: {student.nis || '—'} · NISN: {student.nisn || '—'}
+            </p>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-b border-slate-100 pb-5">
           <div>
             <p className="text-xs text-slate-500">NIS / NISN</p>

@@ -29,11 +29,17 @@ import {
   setStudentStatus,
   updateStudent,
 } from '../../repositories/studentRepository';
+import {
+  syncStudentPhotoToFamilyLinks,
+  updateStudentPhotoAndSyncLinks,
+  uploadStudentPhoto,
+} from '../../repositories/studentPhotoRepository';
 import { recordAuditLog } from '../../repositories/auditLogRepository';
 import { exportStudentsToExcel } from '../../utils/excelService';
 import { getFriendlyFirebaseError } from '../../services/errorHandler';
-import { STUDENT_STATUS_LABELS } from '../../utils/constants';
+import { BOOTSTRAP_ADMIN_EMAIL, STUDENT_STATUS_LABELS } from '../../utils/constants';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/StateViews';
+import { StudentAvatar } from '../../components/StudentAvatar';
 import { StudentFormModal } from '../../features/students/StudentFormModal';
 import { ClassModal } from '../../features/students/ClassModal';
 import { ExcelImportModal } from '../../features/students/ExcelImportModal';
@@ -245,16 +251,46 @@ export function StudentsPage() {
     await loadData();
   }
 
-  async function handleSaveStudent(input: StudentFormInput, targetClass: ClassRoom) {
+  async function handleSaveStudent(
+    input: StudentFormInput,
+    targetClass: ClassRoom,
+    pendingPhotoFile?: File | null
+  ) {
     if (!user || !profile || !schoolId) return;
+    const isAdminUser =
+      profile.role === 'admin' || user.email === BOOTSTRAP_ADMIN_EMAIL;
+
     if (editingStudent) {
+      let nextPhotoURL = input.photoURL ?? editingStudent.photoURL ?? '';
+      if (pendingPhotoFile) {
+        nextPhotoURL = await uploadStudentPhoto({
+          schoolId,
+          studentId: editingStudent.id,
+          file: pendingPhotoFile,
+        });
+      }
+
       await updateStudent({
         schoolId,
         actorUid: user.uid,
         studentId: editingStudent.id,
-        input,
+        input: { ...input, photoURL: nextPhotoURL },
         targetClass,
       });
+
+      if (isAdminUser && nextPhotoURL !== (editingStudent.photoURL || '')) {
+        try {
+          await syncStudentPhotoToFamilyLinks({
+            schoolId,
+            studentId: editingStudent.id,
+            photoURL: nextPhotoURL,
+            actorUid: user.uid,
+          });
+        } catch {
+          // Sinkronisasi foto ke akun keluarga bersifat best-effort agar simpan data siswa tetap berhasil
+        }
+      }
+
       await recordAuditLog({
         schoolId,
         academicYearId: selectedYear?.id,
@@ -264,12 +300,14 @@ export function StudentsPage() {
         action: 'UPDATE_STUDENT',
         entityType: 'student',
         entityId: editingStudent.id,
-        summary: `Memperbarui data siswa ${input.fullName}`,
+        summary: `Memperbarui data siswa ${input.fullName}${pendingPhotoFile ? ' (termasuk foto)' : ''}`,
       });
       showToast({
         type: 'success',
         title: 'Data siswa diperbarui',
-        description: input.fullName,
+        description: pendingPhotoFile
+          ? `${input.fullName} · Foto diperbarui`
+          : input.fullName,
       });
     } else {
       const created = await createStudentWithEnrollment({
@@ -279,6 +317,30 @@ export function StudentsPage() {
         targetClass,
         academicYear: selectedYear,
       });
+
+      let photoUploadWarning = '';
+      if (pendingPhotoFile) {
+        try {
+          const uploadedUrl = await uploadStudentPhoto({
+            schoolId,
+            studentId: created.id,
+            file: pendingPhotoFile,
+          });
+          await updateStudentPhotoAndSyncLinks({
+            schoolId,
+            studentId: created.id,
+            photoURL: uploadedUrl,
+            actorUid: user.uid,
+            isAdmin: isAdminUser,
+          });
+        } catch (photoErr) {
+          photoUploadWarning =
+            photoErr instanceof Error
+              ? photoErr.message
+              : 'Data siswa tersimpan, tetapi unggah foto gagal.';
+        }
+      }
+
       await recordAuditLog({
         schoolId,
         academicYearId: selectedYear?.id,
@@ -291,9 +353,9 @@ export function StudentsPage() {
         summary: `Menambahkan peserta didik ${created.fullName} (${targetClass.name})`,
       });
       showToast({
-        type: 'success',
-        title: 'Siswa ditambahkan',
-        description: `${created.fullName} · ${targetClass.name}`,
+        type: photoUploadWarning ? 'warning' : 'success',
+        title: photoUploadWarning ? 'Siswa ditambahkan (foto gagal diunggah)' : 'Siswa ditambahkan',
+        description: photoUploadWarning || `${created.fullName} · ${targetClass.name}`,
       });
     }
     await loadData();
@@ -746,9 +808,14 @@ export function StudentsPage() {
                             <button
                               type="button"
                               onClick={() => setProfileStudent(stu)}
-                              className="font-semibold text-slate-900 hover:text-toska-700 text-left"
+                              className="inline-flex items-center gap-2.5 font-semibold text-slate-900 hover:text-toska-700 text-left"
                             >
-                              {stu.fullName}
+                              <StudentAvatar
+                                name={stu.fullName}
+                                photoURL={stu.photoURL}
+                                size="sm"
+                              />
+                              <span>{stu.fullName}</span>
                             </button>
                           </td>
                           <td className="px-4 py-3.5 font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">

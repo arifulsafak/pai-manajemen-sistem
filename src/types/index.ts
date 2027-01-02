@@ -229,6 +229,7 @@ export interface StudentFormInput {
   currentClassId: string;
   status: StudentStatus;
   guardianName: string;
+  photoURL?: string;
   notes: string;
 }
 
@@ -1731,6 +1732,7 @@ export interface FamilyLink {
   familyCode: string;
   studentId: string;
   studentName: string;
+  studentPhotoURL?: string;
   classId: string;
   className: string;
   grade: number;

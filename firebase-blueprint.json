@@ -1315,6 +1315,7 @@
         "familyCode": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[A-Z0-9][A-Z0-9_\\-]{2,29}$" },
         "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "studentName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "studentPhotoURL": { "type": "string", "maxLength": 500 },
         "classId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "className": { "type": "string", "minLength": 2, "maxLength": 40 },
         "grade": { "type": "integer" },

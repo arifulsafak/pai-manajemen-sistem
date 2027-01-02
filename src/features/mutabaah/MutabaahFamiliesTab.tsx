@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
+  Camera,
   CheckCircle2,
   Eye,
   History,
@@ -13,10 +14,13 @@ import {
   Printer,
   Search,
   ShieldAlert,
+  Trash2,
   Unlink,
   Users,
 } from 'lucide-react';
 import { EmptyState } from '../../components/StateViews';
+import { StudentAvatar } from '../../components/StudentAvatar';
+import { validateStudentPhotoFile } from '../../utils/studentPhotoUtils';
 import {
   DEFAULT_RELATIONSHIP_LABELS,
   FAMILY_GOOGLE_STATUS_META,
@@ -105,6 +109,12 @@ interface MutabaahFamiliesTabProps {
     linkedGoogleEmail: string;
     reason: string;
   }) => Promise<void>;
+  onUpdateStudentPhoto: (params: {
+    studentId: string;
+    studentName: string;
+    file?: File | null;
+    remove?: boolean;
+  }) => Promise<void>;
   onOpenPrintFamilyCards: (familyId: string) => void;
   onOpenStudentCardInput: (student: Student) => void;
 }
@@ -127,6 +137,7 @@ export function MutabaahFamiliesTab({
   onSetActiveState,
   onRequestPinReset,
   onUpdateGoogleEmail,
+  onUpdateStudentPhoto,
   onOpenPrintFamilyCards,
   onOpenStudentCardInput,
 }: MutabaahFamiliesTabProps) {
@@ -158,6 +169,7 @@ export function MutabaahFamiliesTab({
     | { type: 'toggle-active'; familyId: string; nextActive: boolean }
     | { type: 'pin-reset'; familyId: string }
     | { type: 'google-email'; familyId: string; confirmUnlink?: boolean }
+    | { type: 'student-photo'; familyId: string; linkId: string }
   >(null);
   const [actionStudentId, setActionStudentId] = useState('');
   const [actionTargetFamilyId, setActionTargetFamilyId] = useState('');
@@ -165,6 +177,17 @@ export function MutabaahFamiliesTab({
   const [actionRelation, setActionRelation] = useState('Orang Tua / Wali');
   const [actionReason, setActionReason] = useState('');
   const [actionError, setActionError] = useState('');
+  const [actionPhotoFile, setActionPhotoFile] = useState<File | null>(null);
+  const [actionPhotoPreviewUrl, setActionPhotoPreviewUrl] = useState('');
+  const actionPhotoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (actionPhotoPreviewUrl) {
+        URL.revokeObjectURL(actionPhotoPreviewUrl);
+      }
+    };
+  }, [actionPhotoPreviewUrl]);
 
   // Preview Dashboard Keluarga state
   const [previewFamilyId, setPreviewFamilyId] = useState<string>(
@@ -181,6 +204,7 @@ export function MutabaahFamiliesTab({
   const weekEnd = weekDates[6];
 
   const classById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
+  const studentById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
   const activeStudents = useMemo(
     () =>
       students
@@ -308,6 +332,14 @@ export function MutabaahFamiliesTab({
     setActionGoogleEmail('');
     setActionReason('');
     setActionError('');
+    setActionPhotoFile(null);
+    setActionPhotoPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return '';
+    });
+    if (actionPhotoInputRef.current) {
+      actionPhotoInputRef.current.value = '';
+    }
   }
 
   async function handleSubmitCreate(e: React.FormEvent) {
@@ -506,6 +538,62 @@ export function MutabaahFamiliesTab({
       closeActionPanel();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal melepas tautan email Google wali.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleSelectActionPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    setActionError('');
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const check = validateStudentPhotoFile(file);
+    if (!check.valid) {
+      setActionError(check.error || 'File foto tidak valid.');
+      e.target.value = '';
+      return;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    setActionPhotoPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return nextUrl;
+    });
+    setActionPhotoFile(file);
+  }
+
+  async function handleSaveActionStudentPhoto(link: FamilyLink) {
+    if (!actionPhotoFile) {
+      setActionError('Pilih file foto siswa terlebih dahulu.');
+      return;
+    }
+    setActionError('');
+    setBusy(true);
+    try {
+      await onUpdateStudentPhoto({
+        studentId: link.studentId,
+        studentName: link.studentName,
+        file: actionPhotoFile,
+      });
+      closeActionPanel();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal mengunggah foto siswa.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveActionStudentPhoto(link: FamilyLink) {
+    setActionError('');
+    setBusy(true);
+    try {
+      await onUpdateStudentPhoto({
+        studentId: link.studentId,
+        studentName: link.studentName,
+        remove: true,
+      });
+      closeActionPanel();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Gagal menghapus foto siswa.');
     } finally {
       setBusy(false);
     }
@@ -969,60 +1057,91 @@ export function MutabaahFamiliesTab({
                           Belum ada anak yang terhubung pada akun ini.
                         </p>
                       ) : (
-                        links.map((link) => (
-                          <div
-                            key={link.id}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-bold text-slate-900 truncate">{link.studentName}</p>
-                              <p className="text-slate-500">
-                                {link.className} · Fase {link.phase} · {link.relationshipLabel}
-                              </p>
-                            </div>
-                            {isAdmin && isOnline && (
-                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const otherFam = familyAccounts.find(
-                                      (f) => f.id !== acc.id && f.isActive
-                                    );
-                                    setActionPanel({
-                                      type: 'transfer',
-                                      familyId: acc.id,
-                                      linkId: link.id,
-                                    });
-                                    setActionTargetFamilyId(otherFam?.id || '');
-                                    setActionRelation(link.relationshipLabel);
-                                    setActionReason('');
-                                    setActionError('');
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
-                                >
-                                  <ArrowRightLeft className="h-3 w-3" />
-                                  Pindahkan Wali
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActionPanel({
-                                      type: 'unlink',
-                                      familyId: acc.id,
-                                      linkId: link.id,
-                                    });
-                                    setActionReason('');
-                                    setActionError('');
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded border border-red-200 bg-white px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
-                                >
-                                  <Unlink className="h-3 w-3" />
-                                  Lepaskan
-                                </button>
+                        links.map((link) => {
+                          const linkedStu = studentById.get(link.studentId);
+                          const effectivePhoto = linkedStu?.photoURL || link.studentPhotoURL || '';
+                          return (
+                            <div
+                              key={link.id}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <StudentAvatar
+                                  name={link.studentName}
+                                  photoURL={effectivePhoto}
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <p className="font-bold text-slate-900 truncate">{link.studentName}</p>
+                                  <p className="text-slate-500">
+                                    {link.className} · Fase {link.phase} · {link.relationshipLabel}
+                                  </p>
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        ))
+                              {isAdmin && isOnline && (
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActionPanel({
+                                        type: 'student-photo',
+                                        familyId: acc.id,
+                                        linkId: link.id,
+                                      });
+                                      setActionPhotoFile(null);
+                                      setActionPhotoPreviewUrl((prev) => {
+                                        if (prev) URL.revokeObjectURL(prev);
+                                        return '';
+                                      });
+                                      setActionError('');
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border border-toska-300 bg-toska-50 px-2 py-1 text-[11px] font-semibold text-toska-900 hover:bg-toska-100"
+                                  >
+                                    <Camera className="h-3 w-3" />
+                                    {effectivePhoto ? 'Ganti Foto' : 'Foto Siswa'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const otherFam = familyAccounts.find(
+                                        (f) => f.id !== acc.id && f.isActive
+                                      );
+                                      setActionPanel({
+                                        type: 'transfer',
+                                        familyId: acc.id,
+                                        linkId: link.id,
+                                      });
+                                      setActionTargetFamilyId(otherFam?.id || '');
+                                      setActionRelation(link.relationshipLabel);
+                                      setActionReason('');
+                                      setActionError('');
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                                  >
+                                    <ArrowRightLeft className="h-3 w-3" />
+                                    Pindahkan Wali
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActionPanel({
+                                        type: 'unlink',
+                                        familyId: acc.id,
+                                        linkId: link.id,
+                                      });
+                                      setActionReason('');
+                                      setActionError('');
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border border-red-200 bg-white px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                                  >
+                                    <Unlink className="h-3 w-3" />
+                                    Lepaskan
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
                       )}
                     </div>
 
@@ -1404,6 +1523,97 @@ export function MutabaahFamiliesTab({
                         </div>
                       </div>
                     )}
+
+                    {isPanelForFamily &&
+                      actionPanel?.type === 'student-photo' &&
+                      (() => {
+                        const targetLink = links.find((l) => l.id === actionPanel.linkId);
+                        if (!targetLink) return null;
+                        const currentPhoto =
+                          studentById.get(targetLink.studentId)?.photoURL ||
+                          targetLink.studentPhotoURL ||
+                          '';
+                        return (
+                          <div className="rounded-xl border border-toska-200 bg-toska-50/40 p-3.5 space-y-3 text-xs">
+                            <p className="font-bold text-toska-900">
+                              Foto Siswa · {targetLink.studentName}
+                            </p>
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
+                              {actionPhotoPreviewUrl ? (
+                                <img
+                                  src={actionPhotoPreviewUrl}
+                                  alt={`Pratinjau foto ${targetLink.studentName}`}
+                                  className="h-16 w-16 shrink-0 rounded-full border border-toska-200 bg-white object-cover"
+                                />
+                              ) : (
+                                <StudentAvatar
+                                  name={targetLink.studentName}
+                                  photoURL={currentPhoto}
+                                  size="lg"
+                                />
+                              )}
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <p className="text-slate-600 leading-relaxed">
+                                  Foto otomatis dipotong persegi (maks 512×512 px, di bawah 2 MB) dan disinkronkan ke Dashboard Wali.
+                                </p>
+                                <input
+                                  ref={actionPhotoInputRef}
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  onChange={handleSelectActionPhoto}
+                                  className="sr-only"
+                                  id={`fam-photo-${targetLink.id}`}
+                                />
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => actionPhotoInputRef.current?.click()}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-toska-300 bg-white px-2.5 py-1.5 font-semibold text-toska-800 hover:bg-toska-50 disabled:opacity-60"
+                                  >
+                                    <Camera className="h-3.5 w-3.5" />
+                                    {actionPhotoFile || currentPhoto ? 'Pilih Foto Baru' : 'Pilih Foto'}
+                                  </button>
+                                  {actionPhotoFile && (
+                                    <span className="text-[11px] font-medium text-toska-800 truncate max-w-[180px]">
+                                      {actionPhotoFile.name}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            {actionError && <p className="font-medium text-red-700">{actionError}</p>}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy || !actionPhotoFile}
+                                onClick={() => void handleSaveActionStudentPhoto(targetLink)}
+                                className="rounded-lg bg-toska-600 px-3 py-1.5 font-semibold text-white hover:bg-toska-700 disabled:opacity-60"
+                              >
+                                {busy ? 'Mengunggah...' : 'Simpan Foto'}
+                              </button>
+                              {currentPhoto && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleRemoveActionStudentPhoto(targetLink)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Hapus Foto
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={closeActionPanel}
+                                className="px-2.5 py-1.5 text-slate-600"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
                   </div>
                 );
               })}
@@ -1499,15 +1709,22 @@ export function MutabaahFamiliesTab({
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-900 truncate">
-                            {child.student.fullName}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {child.classRoom
-                              ? `${child.classRoom.name} · Fase ${child.classRoom.phase}`
-                              : `Kelas ${child.student.currentGrade}`}
-                          </p>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <StudentAvatar
+                            name={child.student.fullName}
+                            photoURL={child.student.photoURL}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-900 truncate">
+                              {child.student.fullName}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {child.classRoom
+                                ? `${child.classRoom.name} · Fase ${child.classRoom.phase}`
+                                : `Kelas ${child.student.currentGrade}`}
+                            </p>
+                          </div>
                         </div>
                         <span
                           className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta.className}`}
@@ -1534,25 +1751,32 @@ export function MutabaahFamiliesTab({
               {/* Strictly isolated child detail panel */}
               {selectedPreviewChild && selectedChildAccess.allowed && (
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                    <div>
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-toska-700">
-                        Data Terisolasi · ID Siswa {selectedPreviewChild.student.id}
-                      </p>
-                      <h4 className="text-base font-bold text-slate-900">
-                        {selectedPreviewChild.student.fullName}
-                      </h4>
-                      <p className="text-xs text-slate-500">
-                        Status laporan pekan ini:{' '}
-                        <strong>
-                          {
-                            HOME_REPORT_STATUS_META[
-                              selectedPreviewChild.currentWeekReport?.status || 'belum_mengirim'
-                            ].label
-                          }
-                        </strong>
-                        {selectedPreviewChild.currentWeekReport?.isLocked && ' (Terkunci)'}
-                      </p>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <StudentAvatar
+                        name={selectedPreviewChild.student.fullName}
+                        photoURL={selectedPreviewChild.student.photoURL}
+                        size="lg"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-toska-700">
+                          Data Terisolasi · ID Siswa {selectedPreviewChild.student.id}
+                        </p>
+                        <h4 className="text-base font-bold text-slate-900 truncate">
+                          {selectedPreviewChild.student.fullName}
+                        </h4>
+                        <p className="text-xs text-slate-500">
+                          Status laporan pekan ini:{' '}
+                          <strong>
+                            {
+                              HOME_REPORT_STATUS_META[
+                                selectedPreviewChild.currentWeekReport?.status || 'belum_mengirim'
+                              ].label
+                            }
+                          </strong>
+                          {selectedPreviewChild.currentWeekReport?.isLocked && ' (Terkunci)'}
+                        </p>
+                      </div>
                     </div>
                     <button
                       type="button"

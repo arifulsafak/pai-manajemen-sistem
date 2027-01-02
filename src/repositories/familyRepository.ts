@@ -19,6 +19,7 @@ import {
   normalizeFamilyCode,
   normalizeGoogleEmail,
 } from '../utils/mutabaahFamilyUtils';
+import { normalizeStudentPhotoUrl } from '../utils/studentPhotoUtils';
 import type { MutabaahActorContext } from './mutabaahRepository';
 import type {
   ClassRoom,
@@ -215,6 +216,7 @@ export async function createFamilyAccountWithChildren(params: {
         familyCode: cleanCode,
         studentId: stu.id,
         studentName: stu.fullName.trim().slice(0, 150),
+        studentPhotoURL: normalizeStudentPhotoUrl(stu.photoURL),
         classId: stu.currentClassId,
         className: (cls?.name || `Kelas ${stu.currentGrade}`).trim().slice(0, 40),
         grade: cls?.grade || stu.currentGrade,
@@ -296,6 +298,7 @@ export async function linkChildToFamily(params: {
 
     const linkFields = {
       studentName: student.fullName.trim().slice(0, 150),
+      studentPhotoURL: normalizeStudentPhotoUrl(student.photoURL),
       classId: student.currentClassId,
       className: (classRoom?.name || `Kelas ${student.currentGrade}`).trim().slice(0, 40),
       grade: classRoom?.grade || student.currentGrade,
@@ -462,6 +465,7 @@ export async function transferChildBetweenFamilies(params: {
 
     const destFields = {
       studentName: sourceLink.studentName,
+      studentPhotoURL: normalizeStudentPhotoUrl(sourceLink.studentPhotoURL),
       classId: sourceLink.classId,
       className: sourceLink.className,
       grade: sourceLink.grade,

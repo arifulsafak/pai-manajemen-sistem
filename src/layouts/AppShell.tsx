@@ -337,10 +337,20 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex bg-canvas text-ink overflow-x-clip">
+    <div className="relative min-h-screen flex bg-canvas text-ink overflow-x-clip">
+      {/* Decorative Islamic geometric background (hidden when printing) */}
+      <div className="print:hidden pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+        <img
+          src="/assets/aistudio/_Pngtree_islamic_geometric_patterns_and_moon_20523091_79c2a158.jpg"
+          alt=""
+          className="h-full w-full object-cover object-right-top"
+        />
+        <div className="absolute inset-0 bg-canvas/25" />
+      </div>
+
       {/* Desktop collapsible sidebar */}
       <aside
-        className={`hidden lg:block print:hidden shrink-0 sticky top-0 h-screen transition-[width] duration-200 ${
+        className={`relative z-10 hidden lg:block print:hidden shrink-0 sticky top-0 h-screen transition-[width] duration-200 ${
           sidebarCollapsed ? 'w-[76px]' : 'w-[264px]'
         }`}
       >
@@ -367,8 +377,8 @@ export function AppShell({
       )}
 
       {/* Main workspace column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="print:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface/95 backdrop-blur px-4 sm:px-6 h-16 shadow-[var(--fig-shadow-xs)]">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
+        <header className="print:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface/90 backdrop-blur-md px-4 sm:px-6 h-16 shadow-[var(--fig-shadow-xs)]">
           {/* Left zone: Mobile menu + Breadcrumb / Active Page */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button

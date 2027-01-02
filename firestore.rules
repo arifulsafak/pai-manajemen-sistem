@@ -2890,6 +2890,7 @@ service cloud.firestore {
           && isValidFamilyCode(data.familyCode)
           && isValidShortId(data.studentId, 128)
           && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 150
+          && isOptionalHttpUrl(data, 'studentPhotoURL', 500)
           && isValidShortId(data.classId, 80)
           && data.className is string && data.className.size() >= 2 && data.className.size() <= 40
           && data.grade is int && data.grade >= 1 && data.grade <= 6
@@ -2977,8 +2978,15 @@ service cloud.firestore {
           && isValidFamilyLink(incoming()) && incoming().schoolId == schoolId
           && incoming().createdBy == request.auth.uid && incoming().updatedBy == request.auth.uid
           && incoming().createdAt == request.time && incoming().updatedAt == request.time
-          && isExactKeys(incoming(), [
+          && incoming().keys().hasAll([
             'schoolId', 'familyId', 'familyCode', 'studentId', 'studentName',
+            'classId', 'className', 'grade', 'phase', 'relationshipLabel',
+            'isActive', 'linkedAtIso', 'unlinkedAtIso', 'movedFromFamilyId',
+            'movedToFamilyId', 'reason', 'createdAt', 'updatedAt',
+            'createdBy', 'updatedBy'
+          ])
+          && incoming().keys().hasOnly([
+            'schoolId', 'familyId', 'familyCode', 'studentId', 'studentName', 'studentPhotoURL',
             'classId', 'className', 'grade', 'phase', 'relationshipLabel',
             'isActive', 'linkedAtIso', 'unlinkedAtIso', 'movedFromFamilyId',
             'movedToFamilyId', 'reason', 'createdAt', 'updatedAt',
@@ -2992,7 +3000,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy
           && incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'studentName', 'classId', 'className', 'grade', 'phase',
+            'studentName', 'studentPhotoURL', 'classId', 'className', 'grade', 'phase',
             'relationshipLabel', 'isActive', 'linkedAtIso', 'unlinkedAtIso',
             'movedFromFamilyId', 'movedToFamilyId', 'reason',
             'updatedAt', 'updatedBy'

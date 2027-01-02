@@ -22,6 +22,10 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/StateView
 import { listClasses } from '../../repositories/classRepository';
 import { listStudents } from '../../repositories/studentRepository';
 import {
+  updateStudentPhotoAndSyncLinks,
+  uploadStudentPhoto,
+} from '../../repositories/studentPhotoRepository';
+import {
   correctMutabaahRecordWithKeyMove,
   createMutabaahIndicator,
   listMutabaahChangeLogs,
@@ -1041,6 +1045,44 @@ export function MutabaahPage({
     });
   }
 
+  async function handleUpdateStudentPhoto(params: {
+    studentId: string;
+    studentName: string;
+    file?: File | null;
+    remove?: boolean;
+  }) {
+    if (!user || !profile) return;
+    let nextUrl = '';
+    if (!params.remove && params.file) {
+      nextUrl = await uploadStudentPhoto({
+        schoolId,
+        studentId: params.studentId,
+        file: params.file,
+      });
+    }
+    const { syncedLinks } = await updateStudentPhotoAndSyncLinks({
+      schoolId,
+      studentId: params.studentId,
+      photoURL: nextUrl,
+      actorUid: user.uid,
+      isAdmin: isAdminUser,
+    });
+    await logAudit(
+      params.remove ? 'REMOVE_STUDENT_PHOTO' : 'UPDATE_STUDENT_PHOTO',
+      'student',
+      params.studentId,
+      params.remove
+        ? `Menghapus foto siswa ${params.studentName} (${syncedLinks} tautan wali disinkronkan).`
+        : `Memperbarui foto siswa ${params.studentName} (${syncedLinks} tautan wali disinkronkan).`
+    );
+    await loadData();
+    showToast({
+      type: 'success',
+      title: params.remove ? 'Foto siswa dihapus' : 'Foto siswa diperbarui',
+      description: `${params.studentName} · Siap tampil di Dashboard Wali.`,
+    });
+  }
+
   function mutabaahActor() {
     return {
       actorUid: user?.uid || '',
@@ -1473,6 +1515,7 @@ export function MutabaahPage({
               onSetActiveState={handleSetFamilyActiveState}
               onRequestPinReset={handleRequestFamilyPinReset}
               onUpdateGoogleEmail={handleUpdateFamilyGoogleEmail}
+              onUpdateStudentPhoto={handleUpdateStudentPhoto}
               onOpenPrintFamilyCards={(famId) => {
                 setSchoolHomeJump({
                   subView: 'print-card',
