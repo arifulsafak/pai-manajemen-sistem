@@ -738,12 +738,16 @@ export async function createTahfidzRecord(
   };
   try {
     if (options?.skipIfExists) {
-      const existingSnap = await getDoc(doc(db, path, id));
-      if (existingSnap.exists()) {
-        return {
-          id: existingSnap.id,
-          ...(existingSnap.data() as Omit<TahfidzRecord, 'id'>),
-        };
+      try {
+        const existingSnap = await getDoc(doc(db, path, id));
+        if (existingSnap.exists()) {
+          return {
+            id: existingSnap.id,
+            ...(existingSnap.data() as Omit<TahfidzRecord, 'id'>),
+          };
+        }
+      } catch {
+        // Dokumen baru belum ada; lanjutkan langsung ke setDoc (divalidasi oleh allow create).
       }
     }
     await setDoc(doc(db, path, id), payload);

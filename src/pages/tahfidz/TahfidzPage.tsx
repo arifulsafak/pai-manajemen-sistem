@@ -184,12 +184,13 @@ export function TahfidzPage({
   const [certProgress, setCertProgress] = useState<StudentTahfidzProgress | null>(null);
   const [reportProgress, setReportProgress] = useState<StudentTahfidzProgress | null>(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = Boolean(options?.silent);
     if (!schoolId || !academicYearId) {
-      setLoading(false);
+      if (!silent) setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const [cList, sList, tList, rList, pList, vList, nList] = await Promise.all([
@@ -209,9 +210,9 @@ export function TahfidzPage({
       setVerifications(vList);
       setPracticeNotes(nList);
     } catch (err) {
-      setError(getFriendlyFirebaseError(err));
+      if (!silent) setError(getFriendlyFirebaseError(err));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [schoolId, academicYearId]);
 
@@ -227,7 +228,7 @@ export function TahfidzPage({
   const prevPendingCountRef = React.useRef(pendingTahfidzItems.length);
   useEffect(() => {
     if (prevPendingCountRef.current > 0 && pendingTahfidzItems.length < prevPendingCountRef.current && isOnline) {
-      void loadData();
+      void loadData({ silent: true });
     }
     prevPendingCountRef.current = pendingTahfidzItems.length;
   }, [pendingTahfidzItems.length, isOnline, loadData]);
@@ -635,7 +636,7 @@ export function TahfidzPage({
         input,
         student,
         classRoom,
-        { customId: docId, skipIfExists: true }
+        { customId: docId, skipIfExists: false }
       );
       await recordAuditLog({
         schoolId,
@@ -656,7 +657,14 @@ export function TahfidzPage({
             : 'Murajaah berhasil tersimpan',
         description: `${student.fullName} · ${created.surahName} (${created.startVerse}–${created.endVerse}) · Nilai ${created.averageScore}`,
       });
-      await loadData();
+      setRecords((prev) =>
+        [created, ...prev.filter((r) => r.id !== created.id)].sort((a, b) =>
+          a.date !== b.date
+            ? b.date.localeCompare(a.date)
+            : a.studentName.localeCompare(b.studentName)
+        )
+      );
+      void loadData({ silent: true });
       return { status: 'synced' };
     } catch (err) {
       if (isNetworkUnavailableError(err) && onEnqueueSync) {
@@ -736,7 +744,7 @@ export function TahfidzPage({
         summary: `Memperbarui ${input.entryType} ${student.fullName} (Surah ${input.surahNumber}: ${input.startVerse}-${input.endVerse}, skor ${editingRecord.averageScore} → ${nextEval.averageScore})`,
       });
       showToast({ type: 'success', title: 'Catatan setoran diperbarui' });
-      await loadData();
+      await loadData({ silent: true });
     } else {
       await handleQuickSaveRecord(input, student, classRoom);
     }

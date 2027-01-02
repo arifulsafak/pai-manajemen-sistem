@@ -1355,7 +1355,9 @@ service cloud.firestore {
       // /schools/{schoolId}/tahfidzPrograms/{programId}
       // ----------------------------------------------------------------
       match /tahfidzPrograms/{programId} {
-        allow get, list: if isSignedIn() && isValidId(schoolId)
+        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(programId)
+          && (isSchoolMember(schoolId) || (resource != null && resource.data.schoolId == schoolId && isLinkedParentFamily(schoolId)));
+        allow list: if isSignedIn() && isValidId(schoolId)
           && resource.data.schoolId == schoolId
           && (isSchoolMember(schoolId) || isLinkedParentFamily(schoolId));
         allow create, update: if isVerified() && isValidId(schoolId) && isValidId(programId)
@@ -1375,7 +1377,17 @@ service cloud.firestore {
       // /schools/{schoolId}/tahfidzTargets/{targetId}
       // ----------------------------------------------------------------
       match /tahfidzTargets/{targetId} {
-        allow get, list: if isSignedIn() && isValidId(schoolId) && (
+        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(targetId) && (
+          isSchoolMember(schoolId)
+          || (resource != null
+            && resource.data.schoolId == schoolId
+            && (!('isPublished' in resource.data) || resource.data.isPublished == true)
+            && (
+              (resource.data.scope == 'student' && isLinkedParentOfStudent(schoolId, resource.data.studentId))
+              || (resource.data.scope == 'class' && isLinkedParentFamily(schoolId))
+            ))
+        );
+        allow list: if isSignedIn() && isValidId(schoolId) && (
           (isSchoolMember(schoolId) && resource.data.schoolId == schoolId)
           || (resource.data.schoolId == schoolId
             && (!('isPublished' in resource.data) || resource.data.isPublished == true)
@@ -1447,7 +1459,11 @@ service cloud.firestore {
       // /schools/{schoolId}/tahfidzStageVerifications/{verificationId}
       // ----------------------------------------------------------------
       match /tahfidzStageVerifications/{verificationId} {
-        allow get, list: if isSignedIn() && isValidId(schoolId) && resource.data.schoolId == schoolId && (
+        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(verificationId) && (
+          isSchoolMember(schoolId)
+          || (resource != null && resource.data.schoolId == schoolId && isLinkedParentOfStudent(schoolId, resource.data.studentId))
+        );
+        allow list: if isSignedIn() && isValidId(schoolId) && resource.data.schoolId == schoolId && (
           isSchoolMember(schoolId)
           || isLinkedParentOfStudent(schoolId, resource.data.studentId)
         );
@@ -1465,7 +1481,11 @@ service cloud.firestore {
       // /schools/{schoolId}/tahfidzPracticeNotes/{noteId}
       // ----------------------------------------------------------------
       match /tahfidzPracticeNotes/{noteId} {
-        allow get, list: if isSignedIn() && isValidId(schoolId) && resource.data.schoolId == schoolId && (
+        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(noteId) && (
+          isSchoolMember(schoolId)
+          || (resource != null && resource.data.schoolId == schoolId && isLinkedParentOfStudent(schoolId, resource.data.studentId))
+        );
+        allow list: if isSignedIn() && isValidId(schoolId) && resource.data.schoolId == schoolId && (
           isSchoolMember(schoolId)
           || isLinkedParentOfStudent(schoolId, resource.data.studentId)
         );
@@ -1488,7 +1508,11 @@ service cloud.firestore {
       // /schools/{schoolId}/tahfidzRecords/{recordId} (No hard delete — preserve history)
       // ----------------------------------------------------------------
       match /tahfidzRecords/{recordId} {
-        allow get, list: if isSignedIn() && isValidId(schoolId) && (
+        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(recordId) && (
+          isSchoolMember(schoolId)
+          || (resource != null && resource.data.schoolId == schoolId && isLinkedParentOfStudent(schoolId, resource.data.studentId))
+        );
+        allow list: if isSignedIn() && isValidId(schoolId) && (
           (isSchoolMember(schoolId) && resource.data.schoolId == schoolId)
           || (resource.data.schoolId == schoolId && isLinkedParentOfStudent(schoolId, resource.data.studentId))
         );

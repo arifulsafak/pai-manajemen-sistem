@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  History,
   Minus,
   Pencil,
   Plus,
@@ -15,6 +16,7 @@ import {
   Users,
   WifiOff,
 } from 'lucide-react';
+import { formatIndonesianDate } from '../../utils/syncLogic';
 import {
   TAHFIDZ_PASSING_SCORE,
   TAHFIDZ_PREDICATE_LABELS,
@@ -152,6 +154,15 @@ export function TahfidzQuickInput({
     type: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
+  const [lastSavedStudent, setLastSavedStudent] = useState<{
+    id: string;
+    name: string;
+    status: 'synced' | 'queued';
+    surahLabel: string;
+    entryType: TahfidzEntryType;
+    date: string;
+    score: number;
+  } | null>(null);
 
   const submittingRef = useRef(false);
   const formTopRef = useRef<HTMLDivElement | null>(null);
@@ -271,6 +282,70 @@ export function TahfidzQuickInput({
   }, [targets, selectedClassId, selectedStudent]);
 
   const evaluation = useMemo(() => computeLevel4Evaluation(levels), [levels]);
+
+  const getStudentRecentHistory = useMemo(() => {
+    return (studentId: string) => {
+      if (!studentId) return [];
+      const savedRows = records
+        .filter((r) => r.studentId === studentId && r.academicYearId === academicYearId)
+        .map((r) => ({
+          id: r.id,
+          date: r.date,
+          entryType: r.entryType,
+          surahLabel: `${r.surahName} (${r.startVerse}–${r.endVerse})`,
+          score: r.averageScore,
+          status: r.status,
+          pendingSync: false,
+          record: r as TahfidzRecord | null,
+        }));
+
+      const queuedRows = syncItems
+        .filter((item) => {
+          if (item.entityType !== 'tahfidzRecord') return false;
+          if (item.status === 'synced') return false;
+          if (item.operation !== 'create') return false;
+          const p = item.payload as Record<string, unknown>;
+          const inp = p?.input as Partial<TahfidzRecordFormInput> | undefined;
+          return (
+            p?.academicYearId === academicYearId &&
+            inp?.studentId === studentId
+          );
+        })
+        .map((item) => {
+          const p = item.payload as Record<string, unknown>;
+          const inp = (p?.input || {}) as Partial<TahfidzRecordFormInput>;
+          const surahName = String(p?.surahName || `Surah ${inp.surahNumber || ''}`);
+          return {
+            id: `q-${item.clientTxId}`,
+            date: String(inp.date || ''),
+            entryType: (inp.entryType || 'setoran') as TahfidzEntryType,
+            surahLabel: `${surahName} (${inp.startVerse || 1}–${inp.endVerse || 1})`,
+            score: Number(p?.averageScore || 0),
+            status: (p?.status || 'lulus') as 'lulus' | 'ulang',
+            pendingSync: true,
+            record: null as TahfidzRecord | null,
+          };
+        });
+
+      const merged = [...queuedRows, ...savedRows];
+      merged.sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        if (a.pendingSync !== b.pendingSync) return a.pendingSync ? -1 : 1;
+        return 0;
+      });
+      return merged.slice(0, 5);
+    };
+  }, [records, syncItems, academicYearId]);
+
+  const currentStudentHistory = useMemo(
+    () => getStudentRecentHistory(selectedStudentId),
+    [getStudentRecentHistory, selectedStudentId]
+  );
+
+  const lastSavedStudentHistory = useMemo(
+    () => (lastSavedStudent ? getStudentRecentHistory(lastSavedStudent.id) : []),
+    [getStudentRecentHistory, lastSavedStudent]
+  );
 
   const duplicateCheck = useMemo(
     () =>
@@ -421,16 +496,27 @@ export function TahfidzQuickInput({
       const result = await onSaveRecord(payload, selectedStudent, activeClass);
       const savedName = selectedStudent.fullName;
       const savedSurah = selectedSurah?.nameLatin || `Surah ${surahNumber}`;
+      const savedSurahLabel = `${savedSurah} (${startVerse}–${endVerse})`;
+
+      setLastSavedStudent({
+        id: selectedStudent.id,
+        name: savedName,
+        status: result.status,
+        surahLabel: savedSurahLabel,
+        entryType,
+        date,
+        score: evaluation.finalScore,
+      });
 
       if (result.status === 'synced') {
         setLastFeedback({
           type: 'success',
-          text: `Tersimpan ke server: ${savedName} · ${savedSurah} (${startVerse}–${endVerse}) · Nilai ${evaluation.finalScore}`,
+          text: `Tersimpan ke server: ${savedName} · ${savedSurahLabel} · Nilai ${evaluation.finalScore}`,
         });
       } else {
         setLastFeedback({
           type: 'warning',
-          text: `Menunggu Sinkronisasi (offline): ${savedName} · ${savedSurah} (${startVerse}–${endVerse}) · Nilai ${evaluation.finalScore}`,
+          text: `Menunggu Sinkronisasi (offline): ${savedName} · ${savedSurahLabel} · Nilai ${evaluation.finalScore}`,
         });
       }
 
@@ -444,7 +530,6 @@ export function TahfidzQuickInput({
           setSelectedStudentId(nextStudent.id);
         }
         setLevels(DEFAULT_LEVELS);
-        formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else {
         setMode('class');
       }
@@ -1209,10 +1294,229 @@ export function TahfidzQuickInput({
                 : 'SIMPAN & SELESAI'}
             </button>
           </div>
+
+          {/* Box Konfirmasi & Riwayat Setoran Terakhir yang Baru Disimpan */}
+          {lastSavedStudent && (
+            <section
+              aria-label={`Riwayat setoran tersimpan ${lastSavedStudent.name}`}
+              className={`rounded-2xl border p-4 space-y-3 shadow-sm ${
+                lastSavedStudent.status === 'synced'
+                  ? 'border-toska-300 bg-toska-50/70'
+                  : 'border-amber-300 bg-amber-50/70'
+              }`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {lastSavedStudent.status === 'synced' ? (
+                    <CheckCircle2 className="h-5 w-5 text-toska-700 shrink-0 mt-0.5" />
+                  ) : (
+                    <Clock className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      Riwayat Setoran: {lastSavedStudent.name}
+                    </p>
+                    <p className="text-xs text-slate-700 mt-0.5">
+                      Terakhir dicatat: <strong>{lastSavedStudent.surahLabel}</strong> ·{' '}
+                      {lastSavedStudent.entryType === 'setoran' ? 'Setoran Baru' : 'Murajaah'} · Nilai{' '}
+                      <strong className="font-mono tabular-nums">{lastSavedStudent.score}</strong>
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold shrink-0 ${
+                    lastSavedStudent.status === 'synced'
+                      ? 'bg-toska-600 text-white'
+                      : 'bg-amber-600 text-white'
+                  }`}
+                >
+                  {lastSavedStudent.status === 'synced' ? 'Sudah Tersimpan' : 'Antrean Offline'}
+                </span>
+              </div>
+
+              {lastSavedStudentHistory.length > 0 && (
+                <div className="divide-y divide-slate-200/80 rounded-xl border border-white/80 bg-white overflow-hidden">
+                  {lastSavedStudentHistory.map((row) => (
+                    <div
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">
+                          {row.surahLabel}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {row.date ? formatIndonesianDate(row.date) : '—'} ·{' '}
+                          {row.entryType === 'setoran' ? 'Setoran Baru' : 'Murajaah'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-bold tabular-nums text-slate-900">
+                          Nilai {row.score}
+                        </span>
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                            row.pendingSync
+                              ? 'bg-amber-100 text-amber-800'
+                              : row.status === 'lulus'
+                                ? 'bg-toska-100 text-toska-800'
+                                : 'bg-red-100 text-[#c44536]'
+                          }`}
+                        >
+                          {row.pendingSync
+                            ? 'Antrean Offline'
+                            : row.status === 'lulus'
+                              ? 'Tersimpan · Lulus'
+                              : 'Tersimpan · Ulang'}
+                        </span>
+                        {canEditAcademic && row.record && (
+                          <button
+                            type="button"
+                            onClick={() => onEditExistingRecord(row.record!)}
+                            aria-label={`Edit setoran ${lastSavedStudent.name} ${row.surahLabel}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-toska-700"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Riwayat Setoran Siswa yang Sedang Dipilih (bila berbeda dengan yang baru disimpan) */}
+          {selectedStudent && selectedStudent.id !== lastSavedStudent?.id && (
+            <section
+              aria-label={`Riwayat setoran ${selectedStudent.fullName}`}
+              className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3 shadow-sm"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <History className="h-4 w-4 text-toska-600 shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-900 truncate">
+                    Riwayat Setoran: {selectedStudent.fullName}
+                  </h3>
+                </div>
+                <span className="text-[11px] font-medium text-slate-500 shrink-0">
+                  {currentStudentHistory.length} catatan terakhir
+                </span>
+              </div>
+
+              {currentStudentHistory.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+                  Belum ada catatan setoran atau murajaah untuk siswa ini pada tahun ajaran aktif.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+                  {currentStudentHistory.map((row) => (
+                    <div
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">
+                          {row.surahLabel}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {row.date ? formatIndonesianDate(row.date) : '—'} ·{' '}
+                          {row.entryType === 'setoran' ? 'Setoran Baru' : 'Murajaah'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-bold tabular-nums text-slate-900">
+                          Nilai {row.score}
+                        </span>
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                            row.pendingSync
+                              ? 'bg-amber-100 text-amber-800'
+                              : row.status === 'lulus'
+                                ? 'bg-toska-100 text-toska-800'
+                                : 'bg-red-100 text-[#c44536]'
+                          }`}
+                        >
+                          {row.pendingSync
+                            ? 'Antrean Offline'
+                            : row.status === 'lulus'
+                              ? 'Tersimpan · Lulus'
+                              : 'Tersimpan · Ulang'}
+                        </span>
+                        {canEditAcademic && row.record && (
+                          <button
+                            type="button"
+                            onClick={() => onEditExistingRecord(row.record!)}
+                            aria-label={`Edit setoran ${selectedStudent.fullName} ${row.surahLabel}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-toska-700"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       ) : (
         /* Mode 2: Daftar Kelas */
         <div className="space-y-4">
+          {lastSavedStudent && (
+            <section
+              aria-label={`Konfirmasi setoran terakhir ${lastSavedStudent.name}`}
+              className={`rounded-2xl border p-4 space-y-2.5 shadow-sm ${
+                lastSavedStudent.status === 'synced'
+                  ? 'border-toska-300 bg-toska-50/70'
+                  : 'border-amber-300 bg-amber-50/70'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {lastSavedStudent.status === 'synced' ? (
+                    <CheckCircle2 className="h-5 w-5 text-toska-700 shrink-0" />
+                  ) : (
+                    <Clock className="h-5 w-5 text-amber-700 shrink-0" />
+                  )}
+                  <p className="text-sm font-bold text-slate-900 truncate">
+                    Riwayat Setoran Tersimpan: {lastSavedStudent.name}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-md px-2.5 py-0.5 text-[11px] font-bold ${
+                    lastSavedStudent.status === 'synced'
+                      ? 'bg-toska-600 text-white'
+                      : 'bg-amber-600 text-white'
+                  }`}
+                >
+                  {lastSavedStudent.status === 'synced' ? 'Sudah Tersimpan' : 'Antrean Offline'}
+                </span>
+              </div>
+              {lastSavedStudentHistory.length > 0 && (
+                <div className="divide-y divide-slate-200/80 rounded-xl border border-white/80 bg-white overflow-hidden">
+                  {lastSavedStudentHistory.slice(0, 3).map((row) => (
+                    <div
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                    >
+                      <span className="font-semibold text-slate-900 truncate">
+                        {row.surahLabel} ·{' '}
+                        <span className="font-normal text-slate-500">
+                          {row.date ? formatIndonesianDate(row.date) : '—'}
+                        </span>
+                      </span>
+                      <span className="font-mono font-bold tabular-nums text-toska-800 shrink-0">
+                        Nilai {row.score}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           {/* Summary Strip */}
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5 text-center">
