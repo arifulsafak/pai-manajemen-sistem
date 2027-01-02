@@ -1387,14 +1387,15 @@ service cloud.firestore {
               || (resource.data.scope == 'class' && isLinkedParentFamily(schoolId))
             ))
         );
-        allow list: if isSignedIn() && isValidId(schoolId) && (
-          (isSchoolMember(schoolId) && resource.data.schoolId == schoolId)
-          || (resource.data.schoolId == schoolId
-            && (!('isPublished' in resource.data) || resource.data.isPublished == true)
+        allow list: if isSignedIn() && isValidId(schoolId) && resource.data.schoolId == schoolId && (
+          isSchoolMember(schoolId)
+          || (
+            resource.data.isPublished == true
             && (
               (resource.data.scope == 'student' && isLinkedParentOfStudent(schoolId, resource.data.studentId))
               || (resource.data.scope == 'class' && isLinkedParentFamily(schoolId))
-            ))
+            )
+          )
         );
 
         allow create: if isVerified()
@@ -1512,9 +1513,9 @@ service cloud.firestore {
           isSchoolMember(schoolId)
           || (resource != null && resource.data.schoolId == schoolId && isLinkedParentOfStudent(schoolId, resource.data.studentId))
         );
-        allow list: if isSignedIn() && isValidId(schoolId) && (
-          (isSchoolMember(schoolId) && resource.data.schoolId == schoolId)
-          || (resource.data.schoolId == schoolId && isLinkedParentOfStudent(schoolId, resource.data.studentId))
+        allow list: if isSignedIn() && isValidId(schoolId) && resource.data.schoolId == schoolId && (
+          isSchoolMember(schoolId)
+          || isLinkedParentOfStudent(schoolId, resource.data.studentId)
         );
 
         allow create: if isVerified()

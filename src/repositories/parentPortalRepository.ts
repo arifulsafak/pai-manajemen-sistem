@@ -144,27 +144,40 @@ async function ensureParentBinding(
   schoolId: string,
   uid: string,
   familyId: string
-): Promise<void> {
+): Promise<boolean> {
+  if (!uid || !familyId) return false;
   try {
-    await setDoc(doc(db, `schools/${schoolId}/parentBindings`, uid), {
+    const bindingRef = doc(db, `schools/${schoolId}/parentBindings`, uid);
+    const snap = await getDoc(bindingRef).catch(() => null);
+    if (snap && snap.exists() && snap.data()?.familyId === familyId) {
+      return true;
+    }
+    await setDoc(bindingRef, {
       schoolId,
       familyId,
       updatedAt: serverTimestamp(),
     });
+    return true;
   } catch (err) {
     console.warn('Gagal menyinkronkan tautan akses baca orang tua:', err);
+    return false;
   }
 }
 
 export async function loadParentPortalContext(
   schoolId: string,
-  family: FamilyAccount
+  family: FamilyAccount,
+  actorUid?: string
 ): Promise<{
   activeLinks: FamilyLink[];
   activeYear: AcademicYear | null;
   indicators: MutabaahIndicator[];
 }> {
   try {
+    if (actorUid) {
+      await ensureParentBinding(schoolId, actorUid, family.id);
+    }
+
     const [linksSnap, yearsSnap, indSnap] = await Promise.all([
       getDocs(
         query(
@@ -198,7 +211,11 @@ export async function loadParentPortalContext(
 
     const years = yearsSnap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<AcademicYear, 'id'>) }))
-      .sort((a, b) => b.name.localeCompare(a.name));
+      .sort(
+        (a, b) =>
+          (b.startDate || '').localeCompare(a.startDate || '') ||
+          b.name.localeCompare(a.name)
+      );
     const activeYear = years.find((y) => y.isActive) || years[0] || null;
 
     const indicators = indSnap.docs
@@ -528,7 +545,8 @@ export async function loadParentChildTahfidzData(
   academicYearId: string,
   studentId: string,
   classId: string,
-  familyId?: string
+  familyId?: string,
+  actorUid?: string
 ): Promise<{
   records: TahfidzRecord[];
   targets: TahfidzTarget[];
@@ -541,17 +559,20 @@ export async function loadParentChildTahfidzData(
   const progPath = `schools/${schoolId}/tahfidzPrograms`;
   const verPath = `schools/${schoolId}/tahfidzStageVerifications`;
   const notePath = `schools/${schoolId}/tahfidzPracticeNotes`;
-  try {
-    const [recSnap, stuTgtSnap, clsTgtSnap, progSnap, verSnap, noteSnap] = await Promise.all([
-      getDocs(
-        query(
-          collection(db, recPath),
-          where('schoolId', '==', schoolId),
-          where('academicYearId', '==', academicYearId),
-          where('studentId', '==', studentId),
-          limit(500)
-        )
-      ),
+
+  const fetchRecords = () =>
+    getDocs(
+      query(
+        collection(db, recPath),
+        where('schoolId', '==', schoolId),
+        where('academicYearId', '==', academicYearId),
+        where('studentId', '==', studentId),
+        limit(500)
+      )
+    );
+
+  const fetchTargets = () =>
+    Promise.all([
       getDocs(
         query(
           collection(db, tgtPath),
@@ -559,9 +580,13 @@ export async function loadParentChildTahfidzData(
           where('academicYearId', '==', academicYearId),
           where('scope', '==', 'student'),
           where('studentId', '==', studentId),
+          where('isPublished', '==', true),
           limit(100)
         )
-      ),
+      ).catch((err) => {
+        console.warn('Gagal memuat target tahfidz individual:', err);
+        return null;
+      }),
       classId
         ? getDocs(
             query(
@@ -570,10 +595,40 @@ export async function loadParentChildTahfidzData(
               where('academicYearId', '==', academicYearId),
               where('scope', '==', 'class'),
               where('classId', '==', classId),
+              where('isPublished', '==', true),
               limit(100)
             )
-          )
+          ).catch((err) => {
+            console.warn('Gagal memuat target tahfidz kelas:', err);
+            return null;
+          })
         : Promise.resolve(null),
+    ]);
+
+  try {
+    if (actorUid && familyId) {
+      await ensureParentBinding(schoolId, actorUid, familyId);
+    }
+
+    let recSnap;
+    try {
+      recSnap = await fetchRecords();
+    } catch (recErr) {
+      // Self-heal once if parentBindings doc was missing/stale during login
+      if (actorUid && familyId) {
+        const synced = await ensureParentBinding(schoolId, actorUid, familyId);
+        if (synced) {
+          recSnap = await fetchRecords();
+        } else {
+          throw recErr;
+        }
+      } else {
+        throw recErr;
+      }
+    }
+
+    const [[stuTgtSnap, clsTgtSnap], progSnap, verSnap, noteSnap] = await Promise.all([
+      fetchTargets(),
       getDocs(
         query(collection(db, progPath), where('schoolId', '==', schoolId), limit(30))
       ).catch(() => null),
@@ -600,12 +655,17 @@ export async function loadParentChildTahfidzData(
 
     const records = recSnap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<TahfidzRecord, 'id'>) }))
-      .sort((a, b) => b.date.localeCompare(a.date));
+      .sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return (toMillis(b.updatedAt) || 0) - (toMillis(a.updatedAt) || 0);
+      });
 
     const targetMap = new Map<string, TahfidzTarget>();
-    for (const d of stuTgtSnap.docs) {
-      const t = { id: d.id, ...(d.data() as Omit<TahfidzTarget, 'id'>) };
-      if (isTargetActive(t) && isTargetPublished(t)) targetMap.set(d.id, t);
+    if (stuTgtSnap) {
+      for (const d of stuTgtSnap.docs) {
+        const t = { id: d.id, ...(d.data() as Omit<TahfidzTarget, 'id'>) };
+        if (isTargetActive(t) && isTargetPublished(t)) targetMap.set(d.id, t);
+      }
     }
     if (clsTgtSnap) {
       for (const d of clsTgtSnap.docs) {

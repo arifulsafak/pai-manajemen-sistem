@@ -91,6 +91,8 @@ test('Stage 7 Tahfidz collections enforce teacher-only writes, verse-range valid
   assert.match(rules, /function isValidTahfidzRecord\(data\)/);
   assert.match(rules, /data\.verseCount == \(data\.endVerse - data\.startVerse \+ 1\)/);
   assert.match(rules, /match \/tahfidzTargets\/\{targetId\}[\s\S]*isSchoolTeacher\(schoolId\)/);
+  assert.match(rules, /match \/tahfidzTargets\/\{targetId\}[\s\S]*resource\.data\.schoolId == schoolId[\s\S]*resource\.data\.isPublished == true/);
+  assert.match(rules, /match \/tahfidzRecords\/\{recordId\}[\s\S]*resource\.data\.schoolId == schoolId[\s\S]*isLinkedParentOfStudent\(schoolId, resource\.data\.studentId\)/);
   assert.match(rules, /match \/tahfidzRecords\/\{recordId\}[\s\S]*isSchoolTeacher\(schoolId\)/);
   assert.match(rules, /match \/tahfidzRecords\/\{recordId\}[\s\S]*allow delete:\s*if false;/);
 });

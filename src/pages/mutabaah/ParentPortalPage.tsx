@@ -165,7 +165,7 @@ export function ParentPortalPage() {
     setLoading(true);
     setError('');
     try {
-      const ctx = await loadParentPortalContext(schoolId, familyAccount);
+      const ctx = await loadParentPortalContext(schoolId, familyAccount, user?.uid);
       setActiveLinks(ctx.activeLinks);
       setActiveYear(ctx.activeYear);
       setIndicators(ctx.indicators);
@@ -179,7 +179,7 @@ export function ParentPortalPage() {
     } finally {
       setLoading(false);
     }
-  }, [schoolId, familyAccount]);
+  }, [schoolId, familyAccount, user?.uid]);
 
   useEffect(() => {
     void loadContext();
@@ -257,7 +257,8 @@ export function ParentPortalPage() {
         activeYear.id,
         selectedChild.studentId,
         selectedChild.classId,
-        familyAccount.id
+        familyAccount.id,
+        user?.uid
       );
       setTahfidzSnapshot(res);
     } catch (err) {
@@ -266,7 +267,7 @@ export function ParentPortalPage() {
     } finally {
       setTahfidzLoading(false);
     }
-  }, [schoolId, familyAccount, activeYear, selectedChild]);
+  }, [schoolId, familyAccount, activeYear, selectedChild, user?.uid]);
 
   useEffect(() => {
     void loadChildTahfidz();

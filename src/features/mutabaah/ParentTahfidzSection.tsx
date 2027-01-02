@@ -128,7 +128,8 @@ export function ParentTahfidzSection({
         academicYearId,
         selectedChild.studentId,
         selectedChild.classId,
-        familyAccount.id
+        familyAccount.id,
+        actorUid
       );
       setLocalRecords(res.records);
       setLocalTargets(res.targets);
@@ -140,7 +141,7 @@ export function ParentTahfidzSection({
     } finally {
       setLocalLoading(false);
     }
-  }, [schoolId, academicYearId, selectedChild.studentId, selectedChild.classId, familyAccount.id]);
+  }, [schoolId, academicYearId, selectedChild.studentId, selectedChild.classId, familyAccount.id, actorUid]);
 
   useEffect(() => {
     setSurahFilter('all');

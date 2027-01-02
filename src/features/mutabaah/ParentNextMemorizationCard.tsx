@@ -104,7 +104,8 @@ export function ParentNextMemorizationCard({
       academicYearId,
       selectedChild.studentId,
       selectedChild.classId,
-      familyAccount.id
+      familyAccount.id,
+      actorUid
     )
       .then((res) => {
         if (!active) return;
@@ -131,6 +132,7 @@ export function ParentNextMemorizationCard({
     selectedChild.studentId,
     selectedChild.classId,
     familyAccount.id,
+    actorUid,
   ]);
 
   const loading = isControlled ? Boolean(sharedLoading) : localLoading;
