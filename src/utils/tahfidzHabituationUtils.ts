@@ -681,7 +681,9 @@ export function buildIntegratedTahfidzHabituationRecap(params: {
     periodScope === 'tahunan' || sem === periodScope;
 
   const scopedRecords = tahfidzRecords.filter((r) => inPeriod(r.semester));
-  const scopedTargets = tahfidzTargets.filter((t) => inPeriod(t.semester));
+  const scopedTargets = tahfidzTargets.filter(
+    (t) => t.semester === 'tahunan' || inPeriod(t.semester)
+  );
   const scopedHabituation = habituationRecords.filter((h) => inPeriod(h.semester));
 
   // Extract unsynced offline Tahfidz Digital queue entries WITHOUT mixing them into confirmed averages

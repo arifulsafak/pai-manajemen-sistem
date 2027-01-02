@@ -2,6 +2,7 @@ import { ISO_DATE_PATTERN, TAHFIDZ_PASSING_SCORE } from './constants';
 import { getSurahMeta } from './quranSurahs';
 import type {
   ClassRoom,
+  DocumentSemesterScope,
   Student,
   TahfidzPredicate,
   TahfidzRecord,
@@ -10,6 +11,11 @@ import type {
   TahfidzTarget,
   TahfidzTargetFormInput,
 } from '../types';
+
+export function formatTahfidzTargetSemesterLabel(semester: DocumentSemesterScope): string {
+  if (semester === 'tahunan') return '2 Semester (Ganjil & Genap)';
+  return semester === 'ganjil' ? 'Semester Ganjil' : 'Semester Genap';
+}
 
 export interface TahfidzScoreSummary {
   averageScore: number;

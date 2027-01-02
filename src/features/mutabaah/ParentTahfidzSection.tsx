@@ -37,6 +37,7 @@ import {
   getDefaultTahfidzPrograms,
   resolveStudentTargets,
 } from '../../utils/tahfidzProgramUtils';
+import { formatTahfidzTargetSemesterLabel } from '../../utils/tahfidzUtils';
 import { TAHFIDZ_PREDICATE_LABELS } from '../../utils/constants';
 import { formatIndonesianDate } from '../../utils/syncLogic';
 import { getFriendlyFirebaseError } from '../../services/errorHandler';
@@ -242,6 +243,34 @@ export function ParentTahfidzSection({
   const recordsWithNotes = useMemo(
     () => summary.annotatedRecords.filter((item) => item.record.notes.trim().length > 0),
     [summary.annotatedRecords]
+  );
+
+  const classTargetItems = useMemo(
+    () =>
+      summary.targetProgressList
+        .filter((tp) => tp.target.scope === 'class')
+        .slice()
+        .sort((a, b) => b.target.surahNumber - a.target.surahNumber || a.target.startVerse - b.target.startVerse),
+    [summary.targetProgressList]
+  );
+
+  const studentTargetItems = useMemo(
+    () =>
+      summary.targetProgressList
+        .filter((tp) => tp.target.scope === 'student')
+        .slice()
+        .sort((a, b) => b.target.surahNumber - a.target.surahNumber || a.target.startVerse - b.target.startVerse),
+    [summary.targetProgressList]
+  );
+
+  const classTargetCompletedCount = useMemo(
+    () => classTargetItems.filter((tp) => tp.pct >= 100).length,
+    [classTargetItems]
+  );
+
+  const hasAnnualClassTarget = useMemo(
+    () => classTargetItems.some((tp) => tp.target.semester === 'tahunan'),
+    [classTargetItems]
   );
 
   const subTabItems: SectionTabItem<TahfidzSubTab>[] = [
@@ -526,66 +555,213 @@ export function ParentTahfidzSection({
           )}
 
           {/* Published Target List */}
-          <SurfaceCard padding="md" className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Target className="h-4 w-4 text-brand-700" aria-hidden="true" />
-              <h3 className="text-sm font-bold text-ink">
-                Daftar Target &amp; Rekomendasi Guru
-              </h3>
+          <SurfaceCard padding="md" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Target className="h-4 w-4 text-brand-700" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-ink">
+                  Daftar Target &amp; Rekomendasi Guru
+                </h3>
+              </div>
+              {classTargetItems.length > 0 && hasAnnualClassTarget && (
+                <StatusLabel tone="info">2 Semester (Ganjil &amp; Genap)</StatusLabel>
+              )}
             </div>
+
             {summary.targetProgressList.length === 0 ? (
               <p className="text-xs leading-relaxed text-ink-muted">
                 Belum ada target hafalan yang dipublikasikan guru pada tahun ajaran ini.
               </p>
             ) : (
-              <div className="space-y-3">
-                {summary.targetProgressList.map((tp) => {
-                  const pct = Math.min(100, Math.max(0, tp.pct));
-                  return (
-                    <div
-                      key={tp.target.id}
-                      className="rounded-[var(--fig-radius-lg)] border border-line bg-islamic-cream/55 p-3.5 space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
+              <div className="space-y-5">
+                {classTargetItems.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="rounded-[var(--fig-radius-lg)] border border-brand-200 bg-brand-50/60 p-3.5 space-y-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-ink">
-                            Q.S. {tp.surahLabel} · {tp.rangeLabel}
-                          </p>
-                          <p className="mt-0.5 text-xs text-ink-muted">
-                            {tp.target.scope === 'student' ? 'Target Individual' : 'Target Kelas'} ·
-                            Semester {tp.target.semester === 'ganjil' ? 'Ganjil' : 'Genap'}
-                            {tp.target.dueDate
-                              ? ` · Tenggat ${formatIndonesianDate(tp.target.dueDate)}`
-                              : ''}
+                          <h4 className="text-xs font-bold uppercase tracking-wide text-brand-800">
+                            Target Kelas · {selectedChild.className}
+                          </h4>
+                          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                            <strong className="text-ink">
+                              {classTargetCompletedCount}/{classTargetItems.length}
+                            </strong>{' '}
+                            surah tuntas ·{' '}
+                            <strong className="text-ink">
+                              {resolvedTargets.classTargetCoveredVerses}
+                            </strong>
+                            /{resolvedTargets.classTargetTotalVerses} ayat terverifikasi
                           </p>
                         </div>
                         <span className="font-mono text-sm font-bold tabular-nums text-brand-700 shrink-0">
-                          {pct}%
+                          {resolvedTargets.classTargetPct}%
                         </span>
                       </div>
                       <svg
                         viewBox="0 0 100 6"
                         preserveAspectRatio="none"
-                        className="block h-2 w-full overflow-hidden rounded-full bg-surface border border-line"
-                        aria-hidden="true"
+                        className="block h-2 w-full overflow-hidden rounded-full bg-surface border border-brand-200/70"
+                        role="progressbar"
+                        aria-valuenow={Math.min(100, Math.max(0, resolvedTargets.classTargetPct))}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label="Ringkasan progres target kelas"
                       >
-                        {pct > 0 && (
-                          <rect x="0" y="0" width={pct} height="6" rx="3" fill="#087F5B" />
+                        {resolvedTargets.classTargetPct > 0 && (
+                          <rect
+                            x="0"
+                            y="0"
+                            width={Math.min(100, Math.max(0, resolvedTargets.classTargetPct))}
+                            height="6"
+                            rx="3"
+                            fill="#087F5B"
+                          />
                         )}
                       </svg>
-                      <p className="text-xs text-ink-muted tabular-nums">
-                        Tercapai <strong className="text-ink">{tp.coveredVerses}</strong> ayat ·
-                        Sisa target <strong className="text-ink">{tp.remainingVerses}</strong> ayat.
-                      </p>
-                      {tp.target.notes && (
-                        <p className="rounded-[var(--fig-radius-md)] border border-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
-                          <strong className="text-brand-800">Catatan pendampingan:</strong>{' '}
-                          {tp.target.notes}
-                        </p>
-                      )}
                     </div>
-                  );
-                })}
+
+                    <div className="space-y-2.5">
+                      {classTargetItems.map((tp) => {
+                        const pct = Math.min(100, Math.max(0, tp.pct));
+                        const statusLabel =
+                          pct >= 100 ? 'Tuntas' : tp.coveredVerses > 0 ? 'Berjalan' : 'Belum Dimulai';
+                        const statusTone: StatusTone =
+                          pct >= 100 ? 'success' : tp.coveredVerses > 0 ? 'info' : 'neutral';
+                        const semesterLabel = formatTahfidzTargetSemesterLabel(tp.target.semester);
+                        const extraPeriod =
+                          tp.target.periodLabel && tp.target.periodLabel !== semesterLabel
+                            ? ` · ${tp.target.periodLabel}`
+                            : '';
+                        return (
+                          <div
+                            key={tp.target.id}
+                            className="rounded-[var(--fig-radius-lg)] border border-line bg-islamic-cream/55 p-3.5 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-sm font-bold text-ink">
+                                    Q.S. {tp.surahLabel} · {tp.rangeLabel}
+                                  </p>
+                                  <StatusLabel tone={statusTone}>{statusLabel}</StatusLabel>
+                                </div>
+                                <p className="text-xs text-ink-muted">
+                                  {semesterLabel}
+                                  {extraPeriod}
+                                  {tp.target.dueDate
+                                    ? ` · Tenggat ${formatIndonesianDate(tp.target.dueDate)}`
+                                    : ''}
+                                </p>
+                              </div>
+                              <span className="font-mono text-sm font-bold tabular-nums text-brand-700 shrink-0">
+                                {pct}%
+                              </span>
+                            </div>
+                            <svg
+                              viewBox="0 0 100 6"
+                              preserveAspectRatio="none"
+                              className="block h-2 w-full overflow-hidden rounded-full bg-surface border border-line"
+                              aria-hidden="true"
+                            >
+                              {pct > 0 && (
+                                <rect x="0" y="0" width={pct} height="6" rx="3" fill="#087F5B" />
+                              )}
+                            </svg>
+                            <p className="text-xs text-ink-muted tabular-nums">
+                              Tercapai <strong className="text-ink">{tp.coveredVerses}</strong> ayat ·
+                              Sisa target <strong className="text-ink">{tp.remainingVerses}</strong> ayat.
+                            </p>
+                            {tp.target.guidance && (
+                              <p className="rounded-[var(--fig-radius-md)] border border-brand-200/70 bg-brand-50/50 px-3 py-2 text-xs leading-relaxed text-ink">
+                                <strong className="text-brand-800">Arahan guru:</strong>{' '}
+                                {tp.target.guidance}
+                              </p>
+                            )}
+                            {tp.target.notes && (
+                              <p className="rounded-[var(--fig-radius-md)] border border-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
+                                <strong className="text-brand-800">Catatan pendampingan:</strong>{' '}
+                                {tp.target.notes}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {studentTargetItems.length > 0 && (
+                  <div className="space-y-2.5">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-ink-muted">
+                      Target Individual · {selectedChild.studentName}
+                    </h4>
+                    {studentTargetItems.map((tp) => {
+                      const pct = Math.min(100, Math.max(0, tp.pct));
+                      const statusLabel =
+                        pct >= 100 ? 'Tuntas' : tp.coveredVerses > 0 ? 'Berjalan' : 'Belum Dimulai';
+                      const statusTone: StatusTone =
+                        pct >= 100 ? 'success' : tp.coveredVerses > 0 ? 'info' : 'neutral';
+                      const semesterLabel = formatTahfidzTargetSemesterLabel(tp.target.semester);
+                      const extraPeriod =
+                        tp.target.periodLabel && tp.target.periodLabel !== semesterLabel
+                          ? ` · ${tp.target.periodLabel}`
+                          : '';
+                      return (
+                        <div
+                          key={tp.target.id}
+                          className="rounded-[var(--fig-radius-lg)] border border-line bg-islamic-cream/55 p-3.5 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-bold text-ink">
+                                  Q.S. {tp.surahLabel} · {tp.rangeLabel}
+                                </p>
+                                <StatusLabel tone={statusTone}>{statusLabel}</StatusLabel>
+                              </div>
+                              <p className="text-xs text-ink-muted">
+                                {semesterLabel}
+                                {extraPeriod}
+                                {tp.target.dueDate
+                                  ? ` · Tenggat ${formatIndonesianDate(tp.target.dueDate)}`
+                                  : ''}
+                              </p>
+                            </div>
+                            <span className="font-mono text-sm font-bold tabular-nums text-brand-700 shrink-0">
+                              {pct}%
+                            </span>
+                          </div>
+                          <svg
+                            viewBox="0 0 100 6"
+                            preserveAspectRatio="none"
+                            className="block h-2 w-full overflow-hidden rounded-full bg-surface border border-line"
+                            aria-hidden="true"
+                          >
+                            {pct > 0 && (
+                              <rect x="0" y="0" width={pct} height="6" rx="3" fill="#087F5B" />
+                            )}
+                          </svg>
+                          <p className="text-xs text-ink-muted tabular-nums">
+                            Tercapai <strong className="text-ink">{tp.coveredVerses}</strong> ayat ·
+                            Sisa target <strong className="text-ink">{tp.remainingVerses}</strong> ayat.
+                          </p>
+                          {tp.target.guidance && (
+                            <p className="rounded-[var(--fig-radius-md)] border border-brand-200/70 bg-brand-50/50 px-3 py-2 text-xs leading-relaxed text-ink">
+                              <strong className="text-brand-800">Arahan guru:</strong>{' '}
+                              {tp.target.guidance}
+                            </p>
+                          )}
+                          {tp.target.notes && (
+                            <p className="rounded-[var(--fig-radius-md)] border border-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
+                              <strong className="text-brand-800">Catatan pendampingan:</strong>{' '}
+                              {tp.target.notes}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </SurfaceCard>

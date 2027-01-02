@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Check, Search, Sparkles } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import { QURAN_SURAHS, formatSurahRange, getSurahMeta } from '../../utils/quranSurahs';
 import { validateTahfidzTargetForm } from '../../utils/tahfidzUtils';
@@ -10,8 +10,10 @@ import {
   inferProgramIdForRange,
   isTargetActive,
 } from '../../utils/tahfidzProgramUtils';
+import type { TahfidzBatchTargetItem } from '../../repositories/tahfidzRepository';
 import type {
   ClassRoom,
+  DocumentSemesterScope,
   SemesterType,
   Student,
   TahfidzProgram,
@@ -25,7 +27,7 @@ export interface TahfidzTargetPrefill {
   scope?: TahfidzTargetScope;
   classId?: string;
   studentId?: string;
-  semester?: SemesterType;
+  semester?: DocumentSemesterScope;
   programId?: string;
   targetKind?: TahfidzTargetKind;
   surahNumber?: number;
@@ -54,6 +56,17 @@ interface TahfidzTargetModalProps {
     classRoom: ClassRoom,
     student: Student | null
   ) => Promise<void>;
+  onSubmitBatch?: (
+    baseInput: Omit<TahfidzTargetFormInput, 'surahNumber' | 'startVerse' | 'endVerse'>,
+    items: TahfidzBatchTargetItem[],
+    classRoom: ClassRoom,
+    student: Student | null
+  ) => Promise<void>;
+}
+
+interface BatchSelection {
+  startVerse: number;
+  endVerse: number;
 }
 
 export function TahfidzTargetModal({
@@ -67,11 +80,16 @@ export function TahfidzTargetModal({
   allTargets = [],
   onClose,
   onSubmit,
+  onSubmitBatch,
 }: TahfidzTargetModalProps) {
   const effectivePrograms = useMemo(
     () => (programs && programs.length > 0 ? programs : getDefaultTahfidzPrograms('')),
     [programs]
   );
+
+  const [entryMode, setEntryMode] = useState<'single' | 'multi'>('single');
+  const [multiSearch, setMultiSearch] = useState('');
+  const [multiSelected, setMultiSelected] = useState<Record<number, BatchSelection>>({});
 
   const [form, setForm] = useState<TahfidzTargetFormInput>({
     scope: 'class',
@@ -98,7 +116,10 @@ export function TahfidzTargetModal({
   useEffect(() => {
     if (!open) return;
     setErrors({});
+    setMultiSearch('');
+    setMultiSelected({});
     if (editing) {
+      setEntryMode('single');
       setForm({
         scope: editing.scope,
         classId: editing.classId,
@@ -121,6 +142,7 @@ export function TahfidzTargetModal({
         changeReason: '',
       });
     } else if (prefill) {
+      setEntryMode('single');
       const sNum = prefill.surahNumber ?? 114;
       const meta = getSurahMeta(sNum);
       setForm({
@@ -145,6 +167,7 @@ export function TahfidzTargetModal({
         changeReason: 'Penetapan target baru',
       });
     } else {
+      setEntryMode('single');
       setForm({
         scope: 'class',
         classId: classes[0]?.id || '',
@@ -253,17 +276,101 @@ export function TahfidzTargetModal({
     }));
   }
 
+  // Multi-surah list derived from selected program (or all 114 surahs)
+  const multiSurahCatalog = useMemo(() => {
+    const base =
+      form.programId === 'all' || !selectedProgram
+        ? QURAN_SURAHS.map((s) => ({
+            surahNumber: s.surahNumber,
+            nameLatin: s.nameLatin,
+            startVerse: 1,
+            endVerse: s.totalVerses,
+            totalVerses: s.totalVerses,
+          }))
+        : getSurahListForProgram(selectedProgram).map((s) => ({
+            surahNumber: s.surahNumber,
+            nameLatin: s.nameLatin,
+            startVerse: s.startVerse,
+            endVerse: s.endVerse,
+            totalVerses: getSurahMeta(s.surahNumber)?.totalVerses || s.endVerse,
+          }));
+    const q = multiSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (s) => s.nameLatin.toLowerCase().includes(q) || String(s.surahNumber).includes(q)
+    );
+  }, [form.programId, selectedProgram, multiSearch]);
+
+  // Existing active target surah numbers for the chosen class/student scope (avoid duplicate confusion)
+  const existingSurahNums = useMemo(() => {
+    const set = new Set<number>();
+    for (const t of allTargets) {
+      if (!isTargetActive(t)) continue;
+      if (t.scope !== form.scope || t.classId !== form.classId) continue;
+      if (form.scope === 'student' && (t.studentId || '') !== form.studentId) continue;
+      set.add(t.surahNumber);
+    }
+    return set;
+  }, [allTargets, form.scope, form.classId, form.studentId]);
+
+  const multiSelectedItems = useMemo(() => {
+    return Object.entries(multiSelected)
+      .map(([numStr, range]) => ({
+        surahNumber: Number(numStr),
+        startVerse: range.startVerse,
+        endVerse: range.endVerse,
+      }))
+      .sort((a, b) => b.surahNumber - a.surahNumber);
+  }, [multiSelected]);
+
+  const multiTotalVerses = useMemo(
+    () =>
+      multiSelectedItems.reduce(
+        (sum, item) => sum + (item.endVerse >= item.startVerse ? item.endVerse - item.startVerse + 1 : 0),
+        0
+      ),
+    [multiSelectedItems]
+  );
+
+  function toggleMultiSurah(surahNumber: number, defaultStart: number, defaultEnd: number) {
+    setMultiSelected((prev) => {
+      if (prev[surahNumber]) {
+        const next = { ...prev };
+        delete next[surahNumber];
+        return next;
+      }
+      return {
+        ...prev,
+        [surahNumber]: { startVerse: defaultStart, endVerse: defaultEnd },
+      };
+    });
+  }
+
+  function updateMultiRange(surahNumber: number, field: 'startVerse' | 'endVerse', value: number) {
+    setMultiSelected((prev) => {
+      const cur = prev[surahNumber];
+      if (!cur) return prev;
+      return {
+        ...prev,
+        [surahNumber]: { ...cur, [field]: value },
+      };
+    });
+  }
+
+  function selectVisibleMultiSurahs() {
+    setMultiSelected((prev) => {
+      const next = { ...prev };
+      for (const s of multiSurahCatalog) {
+        if (!next[s.surahNumber]) {
+          next[s.surahNumber] = { startVerse: s.startVerse, endVerse: s.endVerse };
+        }
+      }
+      return next;
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const check = validateTahfidzTargetForm(form);
-    const extraErrors: Record<string, string> = {};
-    if (editing && !(form.changeReason || '').trim()) {
-      extraErrors.changeReason = 'Tuliskan alasan perubahan target untuk riwayat audit.';
-    }
-    if (!check.valid || Object.keys(extraErrors).length > 0) {
-      setErrors({ ...check.errors, ...extraErrors });
-      return;
-    }
     if (!selectedClass) {
       setErrors({ classId: 'Kelas tidak ditemukan.' });
       return;
@@ -276,6 +383,74 @@ export function TahfidzTargetModal({
       setErrors({ studentId: 'Peserta didik tidak ditemukan.' });
       return;
     }
+
+    const effectivePeriodLabel =
+      (form.periodLabel || '').trim() ||
+      (form.semester === 'tahunan' ? '2 Semester (Ganjil & Genap)' : '');
+
+    // Multi-surah batch mode (create only)
+    if (!editing && entryMode === 'multi' && onSubmitBatch) {
+      if (multiSelectedItems.length === 0) {
+        setErrors({ multi: 'Pilih minimal satu surah untuk ditambahkan sebagai target.' });
+        return;
+      }
+      for (const item of multiSelectedItems) {
+        const meta = getSurahMeta(item.surahNumber);
+        if (
+          !meta ||
+          !Number.isInteger(item.startVerse) ||
+          !Number.isInteger(item.endVerse) ||
+          item.startVerse < 1 ||
+          item.endVerse < item.startVerse ||
+          item.endVerse > meta.totalVerses
+        ) {
+          setErrors({
+            multi: `Rentang ayat untuk Q.S. ${meta?.nameLatin || item.surahNumber} tidak valid (maks ${meta?.totalVerses || '-'} ayat).`,
+          });
+          return;
+        }
+      }
+      if (form.notes.trim().length > 400) {
+        setErrors({ form: 'Catatan maksimal 400 karakter.' });
+        return;
+      }
+      setSaving(true);
+      setErrors({});
+      try {
+        const items: TahfidzBatchTargetItem[] = multiSelectedItems.map((item) => ({
+          ...item,
+          programId:
+            form.programId === 'all'
+              ? inferProgramIdForRange(item.surahNumber, item.startVerse, item.endVerse)
+              : form.programId,
+        }));
+        const { surahNumber: _sn, startVerse: _sv, endVerse: _ev, ...baseInput } = form;
+        await onSubmitBatch(
+          { ...baseInput, periodLabel: effectivePeriodLabel },
+          items,
+          selectedClass,
+          stu
+        );
+        onClose();
+      } catch (err) {
+        setErrors({
+          form: err instanceof Error ? err.message : 'Gagal menyimpan daftar target hafalan.',
+        });
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    const check = validateTahfidzTargetForm(form);
+    const extraErrors: Record<string, string> = {};
+    if (editing && !(form.changeReason || '').trim()) {
+      extraErrors.changeReason = 'Tuliskan alasan perubahan target untuk riwayat audit.';
+    }
+    if (!check.valid || Object.keys(extraErrors).length > 0) {
+      setErrors({ ...check.errors, ...extraErrors });
+      return;
+    }
     setSaving(true);
     setErrors({});
     try {
@@ -283,7 +458,15 @@ export function TahfidzTargetModal({
         form.programId === 'all'
           ? inferProgramIdForRange(form.surahNumber, form.startVerse, form.endVerse)
           : form.programId;
-      await onSubmit({ ...form, programId: normalizedProgramId }, selectedClass, stu);
+      await onSubmit(
+        {
+          ...form,
+          programId: normalizedProgramId,
+          periodLabel: effectivePeriodLabel,
+        },
+        selectedClass,
+        stu
+      );
       onClose();
     } catch (err) {
       setErrors({
@@ -371,18 +554,22 @@ export function TahfidzTargetModal({
 
           <div>
             <label htmlFor="tgt-sem" className="block text-xs font-semibold text-slate-700 mb-1">
-              Semester
+              Periode / Semester
             </label>
             <select
               id="tgt-sem"
               value={form.semester}
               onChange={(e) =>
-                setForm((f) => ({ ...f, semester: e.target.value as SemesterType }))
+                setForm((f) => ({
+                  ...f,
+                  semester: e.target.value as DocumentSemesterScope,
+                }))
               }
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-toska-600 focus:outline-none"
             >
-              <option value="ganjil">Ganjil</option>
-              <option value="genap">Genap</option>
+              <option value="ganjil">Semester Ganjil</option>
+              <option value="genap">Semester Genap</option>
+              <option value="tahunan">2 Semester (Ganjil &amp; Genap)</option>
             </select>
           </div>
         </div>
@@ -473,71 +660,227 @@ export function TahfidzTargetModal({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-          <div className="sm:col-span-6">
-            <label htmlFor="tgt-surah" className="block text-xs font-semibold text-slate-700 mb-1">
-              Surah {selectedProgram && form.programId !== 'all' ? `(urutan ${selectedProgram.shortLabel})` : '(1–114)'}
-            </label>
-            <select
-              id="tgt-surah"
-              value={form.surahNumber}
-              onChange={(e) => handleSurahChange(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-toska-600 focus:outline-none"
+        {!editing && onSubmitBatch && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+            <button
+              type="button"
+              onClick={() => setEntryMode('single')}
+              className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                entryMode === 'single'
+                  ? 'bg-white text-toska-800 shadow-xs border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              {surahOptions.map((s) => (
-                <option key={s.surahNumber} value={s.surahNumber}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            {errors.surahNumber && (
-              <p className="mt-1 text-xs text-[#c44536]">{errors.surahNumber}</p>
-            )}
+              Satu Surah
+            </button>
+            <button
+              type="button"
+              onClick={() => setEntryMode('multi')}
+              className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                entryMode === 'multi'
+                  ? 'bg-white text-toska-800 shadow-xs border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Beberapa Surah (Sekaligus)
+            </button>
           </div>
+        )}
 
-          <div className="sm:col-span-3">
-            <label htmlFor="tgt-start" className="block text-xs font-semibold text-slate-700 mb-1">
-              Ayat Mulai
-            </label>
-            <input
-              id="tgt-start"
-              type="number"
-              min={1}
-              max={selectedSurah?.totalVerses || 286}
-              value={form.startVerse}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, startVerse: Number(e.target.value) || 0 }))
-              }
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono tabular-nums focus:border-toska-600 focus:outline-none"
-            />
-            {errors.startVerse && (
-              <p className="mt-1 text-xs text-[#c44536]">{errors.startVerse}</p>
-            )}
+        {!editing && entryMode === 'multi' ? (
+          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={multiSearch}
+                  onChange={(e) => setMultiSearch(e.target.value)}
+                  placeholder="Cari nama atau nomor surah..."
+                  className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs focus:border-toska-600 focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={selectVisibleMultiSurahs}
+                  className="rounded-lg border border-toska-200 bg-white px-2.5 py-1.5 font-semibold text-toska-700 hover:bg-toska-50"
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMultiSelected({})}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  Bersihkan
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-60 overflow-y-auto divide-y divide-slate-200/80 rounded-lg border border-slate-200 bg-white">
+              {multiSurahCatalog.map((s) => {
+                const picked = multiSelected[s.surahNumber];
+                const alreadyExists = existingSurahNums.has(s.surahNumber);
+                return (
+                  <div
+                    key={s.surahNumber}
+                    className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${
+                      picked ? 'bg-toska-50/70' : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <label className="flex flex-1 min-w-[180px] items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(picked)}
+                        onChange={() =>
+                          toggleMultiSurah(s.surahNumber, s.startVerse, s.endVerse)
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-toska-600 focus:ring-toska-500"
+                      />
+                      <span className="font-mono text-slate-400 w-7 shrink-0">
+                        {s.surahNumber}.
+                      </span>
+                      <span className="font-semibold text-slate-900 truncate">
+                        Q.S. {s.nameLatin}
+                      </span>
+                      <span className="text-slate-500 shrink-0">
+                        ({s.totalVerses} ayat)
+                      </span>
+                      {alreadyExists && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 shrink-0">
+                          <Check className="h-2.5 w-2.5" />
+                          Sudah ada
+                        </span>
+                      )}
+                    </label>
+                    {picked && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                        <span>Ayat</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={s.totalVerses}
+                          aria-label={`Ayat mulai ${s.nameLatin}`}
+                          value={picked.startVerse}
+                          onChange={(e) =>
+                            updateMultiRange(
+                              s.surahNumber,
+                              'startVerse',
+                              Number(e.target.value) || 0
+                            )
+                          }
+                          className="w-14 rounded border border-slate-300 bg-white px-1.5 py-1 text-center font-mono tabular-nums focus:border-toska-600 focus:outline-none"
+                        />
+                        <span>–</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={s.totalVerses}
+                          aria-label={`Ayat akhir ${s.nameLatin}`}
+                          value={picked.endVerse}
+                          onChange={(e) =>
+                            updateMultiRange(
+                              s.surahNumber,
+                              'endVerse',
+                              Number(e.target.value) || 0
+                            )
+                          }
+                          className="w-14 rounded border border-slate-300 bg-white px-1.5 py-1 text-center font-mono tabular-nums focus:border-toska-600 focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p className="text-slate-600 tabular-nums">
+                Terpilih:{' '}
+                <strong className="font-mono text-toska-800">
+                  {multiSelectedItems.length} surah
+                </strong>{' '}
+                · Total{' '}
+                <strong className="font-mono text-slate-900">{multiTotalVerses} ayat</strong>
+              </p>
+              {multiSelectedItems.length > 0 && (
+                <p className="text-[11px] text-slate-500">
+                  Surah yang sudah aktif dengan rentang sama dilewati otomatis.
+                </p>
+              )}
+            </div>
+            {errors.multi && <p className="text-xs text-[#c44536]">{errors.multi}</p>}
           </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+              <div className="sm:col-span-6">
+                <label htmlFor="tgt-surah" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Surah {selectedProgram && form.programId !== 'all' ? `(urutan ${selectedProgram.shortLabel})` : '(1–114)'}
+                </label>
+                <select
+                  id="tgt-surah"
+                  value={form.surahNumber}
+                  onChange={(e) => handleSurahChange(Number(e.target.value))}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-toska-600 focus:outline-none"
+                >
+                  {surahOptions.map((s) => (
+                    <option key={s.surahNumber} value={s.surahNumber}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                {errors.surahNumber && (
+                  <p className="mt-1 text-xs text-[#c44536]">{errors.surahNumber}</p>
+                )}
+              </div>
 
-          <div className="sm:col-span-3">
-            <label htmlFor="tgt-end" className="block text-xs font-semibold text-slate-700 mb-1">
-              Ayat Akhir
-            </label>
-            <input
-              id="tgt-end"
-              type="number"
-              min={1}
-              max={selectedSurah?.totalVerses || 286}
-              value={form.endVerse}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, endVerse: Number(e.target.value) || 0 }))
-              }
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono tabular-nums focus:border-toska-600 focus:outline-none"
-            />
-            {errors.endVerse && <p className="mt-1 text-xs text-[#c44536]">{errors.endVerse}</p>}
-          </div>
-        </div>
+              <div className="sm:col-span-3">
+                <label htmlFor="tgt-start" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Ayat Mulai
+                </label>
+                <input
+                  id="tgt-start"
+                  type="number"
+                  min={1}
+                  max={selectedSurah?.totalVerses || 286}
+                  value={form.startVerse}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, startVerse: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono tabular-nums focus:border-toska-600 focus:outline-none"
+                />
+                {errors.startVerse && (
+                  <p className="mt-1 text-xs text-[#c44536]">{errors.startVerse}</p>
+                )}
+              </div>
 
-        <p className="text-xs text-slate-500 tabular-nums">
-          Total rentang target: <strong className="font-mono text-slate-800">{verseCount} ayat</strong>{' '}
-          {selectedSurah ? `(maksimal ${selectedSurah.totalVerses} ayat · ${selectedSurah.revelationPlace})` : ''}
-        </p>
+              <div className="sm:col-span-3">
+                <label htmlFor="tgt-end" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Ayat Akhir
+                </label>
+                <input
+                  id="tgt-end"
+                  type="number"
+                  min={1}
+                  max={selectedSurah?.totalVerses || 286}
+                  value={form.endVerse}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, endVerse: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono tabular-nums focus:border-toska-600 focus:outline-none"
+                />
+                {errors.endVerse && <p className="mt-1 text-xs text-[#c44536]">{errors.endVerse}</p>}
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-500 tabular-nums">
+              Total rentang target: <strong className="font-mono text-slate-800">{verseCount} ayat</strong>{' '}
+              {selectedSurah ? `(maksimal ${selectedSurah.totalVerses} ayat · ${selectedSurah.revelationPlace})` : ''}
+            </p>
+          </>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
@@ -562,7 +905,11 @@ export function TahfidzTargetModal({
               type="text"
               value={form.periodLabel || ''}
               onChange={(e) => setForm((f) => ({ ...f, periodLabel: e.target.value }))}
-              placeholder="Contoh: Pekan 2 Januari"
+              placeholder={
+                form.semester === 'tahunan'
+                  ? '2 Semester (Ganjil & Genap)'
+                  : 'Contoh: Pekan 2 Januari'
+              }
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-toska-600 focus:outline-none"
             />
           </div>
@@ -612,20 +959,22 @@ export function TahfidzTargetModal({
             </span>
           </label>
 
-          <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(form.isNextMemorization)}
-              onChange={(e) => setForm((f) => ({ ...f, isNextMemorization: e.target.checked }))}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-toska-600 focus:ring-toska-500"
-            />
-            <span>
-              <strong>Tandai sebagai Hafalan Berikutnya</strong>
-              <span className="block text-[11px] text-slate-500">
-                Ditampilkan sebagai kartu utama di Beranda Portal Orang Tua.
+          {(editing || entryMode === 'single') && (
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.isNextMemorization)}
+                onChange={(e) => setForm((f) => ({ ...f, isNextMemorization: e.target.checked }))}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-toska-600 focus:ring-toska-500"
+              />
+              <span>
+                <strong>Tandai sebagai Hafalan Berikutnya</strong>
+                <span className="block text-[11px] text-slate-500">
+                  Ditampilkan sebagai kartu utama di Beranda Portal Orang Tua.
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+          )}
         </div>
 
         <div>
@@ -662,7 +1011,13 @@ export function TahfidzTargetModal({
             disabled={saving}
             className="rounded-lg bg-toska-600 px-5 py-2 text-sm font-medium text-white hover:bg-toska-700 disabled:opacity-60"
           >
-            {saving ? 'Menyimpan...' : editing ? 'Simpan Perubahan' : 'Simpan Target'}
+            {saving
+              ? 'Menyimpan...'
+              : editing
+                ? 'Simpan Perubahan'
+                : entryMode === 'multi'
+                  ? `Simpan ${multiSelectedItems.length} Target Surah`
+                  : 'Simpan Target'}
           </button>
         </div>
       </form>

@@ -89,6 +89,7 @@ test('Stage 5 & 6 collections enforce teacher-only academic writes, no score del
 test('Stage 7 Tahfidz collections enforce teacher-only writes, verse-range validation, and no hard delete on records', () => {
   assert.match(rules, /function isValidTahfidzTarget\(data\)/);
   assert.match(rules, /function isValidTahfidzRecord\(data\)/);
+  assert.match(rules, /data\.semester in \['ganjil', 'genap', 'tahunan'\]/);
   assert.match(rules, /data\.verseCount == \(data\.endVerse - data\.startVerse \+ 1\)/);
   assert.match(rules, /match \/tahfidzTargets\/\{targetId\}[\s\S]*isSchoolTeacher\(schoolId\)/);
   assert.match(rules, /match \/tahfidzTargets\/\{targetId\}[\s\S]*resource\.data\.schoolId == schoolId[\s\S]*resource\.data\.isPublished == true/);

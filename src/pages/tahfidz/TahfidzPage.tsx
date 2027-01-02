@@ -26,6 +26,7 @@ import { listStudents } from '../../repositories/studentRepository';
 import {
   createTahfidzRecord,
   createTahfidzTarget,
+  createTahfidzTargetsBatch,
   deleteTahfidzTarget,
   listTahfidzPracticeNotes,
   listTahfidzPrograms,
@@ -39,6 +40,7 @@ import {
   setTahfidzTargetPublished,
   updateTahfidzRecord,
   updateTahfidzTarget,
+  type TahfidzBatchTargetItem,
 } from '../../repositories/tahfidzRepository';
 import { recordAuditLog } from '../../repositories/auditLogRepository';
 import { getFriendlyFirebaseError } from '../../services/errorHandler';
@@ -76,6 +78,7 @@ import {
   computeStudentTahfidzProgress,
   computeTahfidzEvaluation,
   extractPendingTahfidzItems,
+  formatTahfidzTargetSemesterLabel,
   type StudentTahfidzProgress,
 } from '../../utils/tahfidzUtils';
 import { exportTahfidzToExcel } from '../../utils/tahfidzExcel';
@@ -236,10 +239,12 @@ export function TahfidzPage({
   const filteredTargets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return targets.filter((t) => {
-      if (semesterFilter !== 'all' && t.semester !== semesterFilter) return false;
+      if (semesterFilter !== 'all' && t.semester !== semesterFilter && t.semester !== 'tahunan') {
+        return false;
+      }
       if (classFilter !== 'all' && t.classId !== classFilter) return false;
       if (q) {
-        const text = `${t.surahName} ${t.className} ${t.studentName || ''} ${t.notes || ''}`.toLowerCase();
+        const text = `${t.surahName} ${t.className} ${t.studentName || ''} ${t.notes || ''} ${t.periodLabel || ''}`.toLowerCase();
         if (!text.includes(q)) return false;
       }
       return true;
@@ -264,7 +269,7 @@ export function TahfidzPage({
     () =>
       (semesterFilter === 'all'
         ? targets
-        : targets.filter((t) => t.semester === semesterFilter)
+        : targets.filter((t) => t.semester === semesterFilter || t.semester === 'tahunan')
       ).filter((t) => isTargetActive(t)),
     [targets, semesterFilter]
   );
@@ -400,6 +405,55 @@ export function TahfidzPage({
       });
       showToast({ type: 'success', title: 'Target tahfidz ditambahkan' });
     }
+    setTargetPrefill(null);
+    await loadData();
+  }
+
+  async function handleSaveTargetsBatch(
+    baseInput: Omit<TahfidzTargetFormInput, 'surahNumber' | 'startVerse' | 'endVerse'>,
+    items: TahfidzBatchTargetItem[],
+    classRoom: ClassRoom,
+    student: Student | null
+  ) {
+    if (!user || !profile || !schoolId || !academicYearId) return;
+    const actorName = profile.displayName || school?.paiTeacherName || 'Guru PAI';
+    const { created, skippedCount } = await createTahfidzTargetsBatch(
+      schoolId,
+      academicYearId,
+      user.uid,
+      baseInput,
+      items,
+      classRoom,
+      student,
+      targets,
+      actorName
+    );
+    if (created.length > 0) {
+      await recordAuditLog({
+        schoolId,
+        academicYearId,
+        actorUid: user.uid,
+        actorName,
+        actorRole: profile.role,
+        action: 'CREATE_TAHFIDZ_TARGET',
+        entityType: 'tahfidzTarget',
+        entityId: created[0].id,
+        summary: `Menambah ${created.length} target surah untuk ${student ? student.fullName : classRoom.name} (${formatTahfidzTargetSemesterLabel(baseInput.semester)})${skippedCount > 0 ? `, ${skippedCount} duplikat dilewati` : ''}`,
+      });
+    }
+    showToast({
+      type: created.length > 0 ? 'success' : 'info',
+      title:
+        created.length > 0
+          ? `${created.length} target surah berhasil ditambahkan`
+          : 'Tidak ada target baru yang ditambahkan',
+      description:
+        skippedCount > 0
+          ? `${skippedCount} surah dilewati karena sudah aktif dengan rentang ayat yang sama.`
+          : baseInput.isPublished !== false
+            ? 'Target langsung tampil di Portal Orang Tua.'
+            : 'Target disimpan sebagai draf internal guru.',
+    });
     setTargetPrefill(null);
     await loadData();
   }
@@ -1466,7 +1520,9 @@ export function TahfidzPage({
                           </span>
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap text-slate-600">
-                          <p className="capitalize">Semester {t.semester}</p>
+                          <p className="font-medium text-slate-800">
+                            {formatTahfidzTargetSemesterLabel(t.semester)}
+                          </p>
                           <p className="tabular-nums text-slate-400">
                             {t.dueDate ? formatIndonesianDate(t.dueDate) : t.periodLabel || 'Tanpa tenggat'}
                           </p>
@@ -1595,6 +1651,7 @@ export function TahfidzPage({
             setTargetPrefill(null);
           }}
           onSubmit={handleSaveTarget}
+          onSubmitBatch={handleSaveTargetsBatch}
         />
 
         <TahfidzStageVerificationModal

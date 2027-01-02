@@ -1294,7 +1294,7 @@ service cloud.firestore {
           && isPhase(data.phase)
           && isOptionalId(data, 'studentId', 128)
           && isOptionalString(data, 'studentName', 150)
-          && isSem(data.semester)
+          && data.semester in ['ganjil', 'genap', 'tahunan']
           && data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114
           && data.surahName is string && data.surahName.size() >= 2 && data.surahName.size() <= 60
           && data.startVerse is int && data.startVerse >= 1 && data.startVerse <= 286

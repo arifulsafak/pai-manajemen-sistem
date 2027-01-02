@@ -711,7 +711,7 @@
         "phase": { "type": "string", "enum": ["A", "B", "C"] },
         "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
         "studentName": { "type": "string", "maxLength": 150 },
-        "semester": { "type": "string", "enum": ["ganjil", "genap"] },
+        "semester": { "type": "string", "enum": ["ganjil", "genap", "tahunan"] },
         "surahNumber": { "type": "integer" },
         "surahName": { "type": "string", "maxLength": 60 },
         "startVerse": { "type": "integer" },

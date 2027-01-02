@@ -1022,7 +1022,7 @@ export interface TahfidzTarget {
   phase: CurriculumPhase;
   studentId?: string;
   studentName?: string;
-  semester: SemesterType;
+  semester: DocumentSemesterScope;
   surahNumber: number;
   surahName: string;
   startVerse: number;
@@ -1056,7 +1056,7 @@ export interface TahfidzTargetFormInput {
   scope: TahfidzTargetScope;
   classId: string;
   studentId: string;
-  semester: SemesterType;
+  semester: DocumentSemesterScope;
   surahNumber: number;
   startVerse: number;
   endVerse: number;

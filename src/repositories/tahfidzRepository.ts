@@ -283,6 +283,69 @@ export async function createTahfidzTarget(
   }
 }
 
+export interface TahfidzBatchTargetItem {
+  surahNumber: number;
+  startVerse: number;
+  endVerse: number;
+  programId?: string;
+}
+
+export async function createTahfidzTargetsBatch(
+  schoolId: string,
+  academicYearId: string,
+  actorUid: string,
+  baseInput: Omit<TahfidzTargetFormInput, 'surahNumber' | 'startVerse' | 'endVerse'>,
+  items: TahfidzBatchTargetItem[],
+  classRoom: ClassRoom,
+  student: Student | null,
+  existingTargets: TahfidzTarget[],
+  actorName = 'Guru PAI'
+): Promise<{ created: TahfidzTarget[]; skippedCount: number }> {
+  const created: TahfidzTarget[] = [];
+  let skippedCount = 0;
+
+  const activeKeys = new Set<string>();
+  for (const t of existingTargets) {
+    if (t.isActive === false) continue;
+    if (t.scope !== baseInput.scope || t.classId !== classRoom.id) continue;
+    const tStu = t.scope === 'student' ? t.studentId || '' : '';
+    const targetStu = baseInput.scope === 'student' && student ? student.id : '';
+    if (tStu !== targetStu) continue;
+    activeKeys.add(`${t.surahNumber}:${t.startVerse}:${t.endVerse}`);
+  }
+
+  for (const item of items) {
+    const startVerse = Math.round(item.startVerse);
+    const endVerse = Math.round(item.endVerse);
+    const key = `${item.surahNumber}:${startVerse}:${endVerse}`;
+    if (activeKeys.has(key)) {
+      skippedCount += 1;
+      continue;
+    }
+    const input: TahfidzTargetFormInput = {
+      ...baseInput,
+      programId: item.programId || baseInput.programId,
+      surahNumber: item.surahNumber,
+      startVerse,
+      endVerse,
+      isNextMemorization: false,
+    };
+    const docCreated = await createTahfidzTarget(
+      schoolId,
+      academicYearId,
+      actorUid,
+      input,
+      classRoom,
+      student,
+      actorName
+    );
+    created.push(docCreated);
+    activeKeys.add(key);
+  }
+
+  return { created, skippedCount };
+}
+
 export async function updateTahfidzTarget(
   schoolId: string,
   targetId: string,

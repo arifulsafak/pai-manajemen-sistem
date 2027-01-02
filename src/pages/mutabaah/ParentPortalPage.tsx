@@ -55,6 +55,7 @@ import {
   shiftIsoDate,
 } from '../../utils/mutabaahRecapUtils';
 import { buildParentTahfidzSummary } from '../../utils/parentTahfidzUtils';
+import { resolveStudentTargets } from '../../utils/tahfidzProgramUtils';
 import { formatIndonesianDate } from '../../utils/syncLogic';
 import { IntegratedReportPrintView } from '../../features/reports/IntegratedReportPrintView';
 import { ParentTahfidzSection } from '../../features/mutabaah/ParentTahfidzSection';
@@ -332,6 +333,28 @@ export function ParentPortalPage() {
       .filter((item) => item.record.notes.trim().length > 0)
       .slice(0, 3);
   }, [tahfidzSummary]);
+
+  const classTargetOverview = useMemo(() => {
+    if (!selectedChild || !tahfidzSnapshot || !tahfidzSummary) return null;
+    const classItems = tahfidzSummary.targetProgressList.filter(
+      (tp) => tp.target.scope === 'class'
+    );
+    if (classItems.length === 0) return null;
+    const resolved = resolveStudentTargets({
+      studentId: selectedChild.studentId,
+      classId: selectedChild.classId,
+      allTargets: tahfidzSnapshot.targets,
+      studentRecords: tahfidzSnapshot.records,
+      practiceNotes: tahfidzSnapshot.practiceNotes,
+      publishedOnly: true,
+    });
+    return {
+      totalSurahs: classItems.length,
+      completedSurahs: classItems.filter((tp) => tp.pct >= 100).length,
+      pct: Math.min(100, Math.max(0, resolved.classTargetPct)),
+      hasAnnual: classItems.some((tp) => tp.target.semester === 'tahunan'),
+    };
+  }, [selectedChild, tahfidzSnapshot, tahfidzSummary]);
 
   const isReadOnly = Boolean(
     !isOnline ||
@@ -729,31 +752,72 @@ export function ParentPortalPage() {
                           Ringkasan Tahfidz belum berhasil dimuat. {tahfidzError}
                         </p>
                       ) : tahfidzSummary ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                          <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted px-3 py-2">
-                            <p className="text-ink-muted">Hafalan Baru</p>
-                            <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
-                              {tahfidzSummary.newSetoranRecords.length}
-                            </p>
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                            <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted px-3 py-2">
+                              <p className="text-ink-muted">Hafalan Baru</p>
+                              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+                                {tahfidzSummary.newSetoranRecords.length}
+                              </p>
+                            </div>
+                            <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted px-3 py-2">
+                              <p className="text-ink-muted">Murajaah</p>
+                              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+                                {tahfidzSummary.murajaahRecords.length}
+                              </p>
+                            </div>
+                            <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted px-3 py-2">
+                              <p className="text-ink-muted">Perlu Penguatan</p>
+                              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+                                {tahfidzSummary.needsStrengtheningCount}
+                              </p>
+                            </div>
+                            <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted px-3 py-2">
+                              <p className="text-ink-muted">Menunggu Cek</p>
+                              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+                                {tahfidzSummary.waitingReviewCount}
+                              </p>
+                            </div>
                           </div>
-                          <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted px-3 py-2">
-                            <p className="text-ink-muted">Murajaah</p>
-                            <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
-                              {tahfidzSummary.murajaahRecords.length}
-                            </p>
-                          </div>
-                          <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted px-3 py-2">
-                            <p className="text-ink-muted">Perlu Penguatan</p>
-                            <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
-                              {tahfidzSummary.needsStrengtheningCount}
-                            </p>
-                          </div>
-                          <div className="rounded-[var(--fig-radius-md)] border border-line bg-surface-muted px-3 py-2">
-                            <p className="text-ink-muted">Menunggu Cek</p>
-                            <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
-                              {tahfidzSummary.waitingReviewCount}
-                            </p>
-                          </div>
+
+                          {classTargetOverview && (
+                            <button
+                              type="button"
+                              onClick={() => setPortalTab('tahfidz')}
+                              className="w-full rounded-[var(--fig-radius-md)] border border-brand-200 bg-brand-50/70 px-3 py-2.5 text-left transition-colors hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-600 space-y-1.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="font-semibold text-brand-800">
+                                  Target Kelas · {classTargetOverview.completedSurahs}/
+                                  {classTargetOverview.totalSurahs} surah tuntas
+                                  {classTargetOverview.hasAnnual
+                                    ? ' · 2 Semester (Ganjil & Genap)'
+                                    : ''}
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-mono font-bold tabular-nums text-brand-700">
+                                  {classTargetOverview.pct}%
+                                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                </span>
+                              </div>
+                              <svg
+                                viewBox="0 0 100 6"
+                                preserveAspectRatio="none"
+                                className="block h-1.5 w-full overflow-hidden rounded-full bg-surface border border-brand-200/70"
+                                aria-hidden="true"
+                              >
+                                {classTargetOverview.pct > 0 && (
+                                  <rect
+                                    x="0"
+                                    y="0"
+                                    width={classTargetOverview.pct}
+                                    height="6"
+                                    rx="3"
+                                    fill="#087F5B"
+                                  />
+                                )}
+                              </svg>
+                            </button>
+                          )}
                         </div>
                       ) : null}
                     </SurfaceCard>
