@@ -70,6 +70,93 @@ export function downloadTpImportTemplate(): void {
   XLSX.writeFile(wb, 'template-impor-tp-atp-pai.xlsx');
 }
 
+function appendTpReferenceSheet(
+  wb: XLSX.WorkBook,
+  tps: LearningObjective[]
+): void {
+  if (tps.length === 0) return;
+  const refRows = tps.map((tp) => ({
+    'Kode TP': sanitizeExcelCell(tp.code),
+    Kelas: ROMAN_GRADE[tp.grade] || String(tp.grade),
+    Fase: tp.phase,
+    Semester: tp.semester === 'ganjil' ? 'Ganjil' : 'Genap',
+    'Alokasi JP': tp.jpAllocation,
+    'Rumusan TP': sanitizeExcelCell(tp.description),
+  }));
+  const refWs = XLSX.utils.json_to_sheet(refRows);
+  refWs['!cols'] = [
+    { wch: 14 },
+    { wch: 8 },
+    { wch: 7 },
+    { wch: 10 },
+    { wch: 11 },
+    { wch: 56 },
+  ];
+  XLSX.utils.book_append_sheet(wb, refWs, 'Referensi TP');
+}
+
+export function downloadMaterialImportTemplate(tps: LearningObjective[] = []): void {
+  const sampleTp = tps[0];
+  const rows = [
+    {
+      'Kode TP': sampleTp ? sanitizeExcelCell(sampleTp.code) : '',
+      Kelas: sampleTp ? ROMAN_GRADE[sampleTp.grade] || String(sampleTp.grade) : 'IV',
+      'Judul Materi': '',
+      Ringkasan: '',
+      'Alokasi JP': sampleTp ? String(sampleTp.jpAllocation) : '3',
+      'Referensi Sumber': '',
+      'Tautan Sumber': '',
+    },
+  ];
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [
+    { wch: 14 },
+    { wch: 8 },
+    { wch: 32 },
+    { wch: 46 },
+    { wch: 12 },
+    { wch: 28 },
+    { wch: 30 },
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Template Materi');
+  appendTpReferenceSheet(wb, tps);
+  XLSX.writeFile(wb, 'template-impor-materi-pai.xlsx');
+}
+
+export function downloadPlanImportTemplate(
+  planType: PlanType,
+  tps: LearningObjective[] = []
+): void {
+  const sampleTp = tps[0];
+  const isProsem = planType === 'prosem';
+  const rows = [
+    {
+      'Kode TP': sampleTp ? sanitizeExcelCell(sampleTp.code) : '',
+      Kelas: sampleTp ? ROMAN_GRADE[sampleTp.grade] || String(sampleTp.grade) : 'IV',
+      'Materi / Pokok Bahasan': '',
+      'Alokasi JP': sampleTp && sampleTp.jpAllocation > 0 ? String(sampleTp.jpAllocation) : '3',
+      Bulan: isProsem ? (sampleTp?.semester === 'genap' ? 'Januari' : 'Juli') : '',
+      'Rentang Pekan': isProsem ? 'M1-M2' : '',
+      Catatan: '',
+    },
+  ];
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [
+    { wch: 14 },
+    { wch: 8 },
+    { wch: 36 },
+    { wch: 12 },
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 28 },
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, isProsem ? 'Template Prosem' : 'Template Prota');
+  appendTpReferenceSheet(wb, tps);
+  XLSX.writeFile(wb, `template-impor-${planType}-pai.xlsx`);
+}
+
 export async function parseCurriculumExcelFile(
   file: File
 ): Promise<Record<string, string>[]> {

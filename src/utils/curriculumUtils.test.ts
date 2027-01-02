@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCpImportPreviewRows,
+  buildMaterialImportPreviewRows,
+  buildPlanImportPreviewRows,
   buildTpImportPreviewRows,
   computeJpTotals,
   getSafeHttpUrl,
@@ -327,4 +329,127 @@ test('buildCpImportPreviewRows & buildTpImportPreviewRows catch duplicates and m
   assert.equal(tpPreview[0].phase, 'A');
   assert.equal(tpPreview[1].valid, false);
   assert.match(tpPreview[1].errors[0], /tidak ditemukan/i);
+});
+
+test('buildMaterialImportPreviewRows & buildPlanImportPreviewRows validate TP links, duplicates, and rules', () => {
+  const tps: LearningObjective[] = [
+    {
+      id: 'tp-4-1',
+      schoolId: 's',
+      academicYearId: 'y',
+      curriculumItemId: 'cp-b-1',
+      phase: 'B',
+      grade: 4,
+      element: "Al-Qur'an dan Hadis",
+      code: 'TP-1',
+      description: 'Membaca Q.S. Al-Hujurat ayat 13.',
+      atpOrder: 1,
+      semester: 'ganjil',
+      jpAllocation: 4,
+      createdBy: 'u',
+      updatedBy: 'u',
+    },
+    {
+      id: 'tp-5-1',
+      schoolId: 's',
+      academicYearId: 'y',
+      curriculumItemId: 'cp-c-1',
+      phase: 'C',
+      grade: 5,
+      element: "Al-Qur'an dan Hadis",
+      code: 'TP-1',
+      description: 'Membaca Q.S. Al-Maun.',
+      atpOrder: 1,
+      semester: 'genap',
+      jpAllocation: 6,
+      createdBy: 'u',
+      updatedBy: 'u',
+    },
+  ];
+
+  const matPreview = buildMaterialImportPreviewRows(
+    [
+      {
+        'Kode TP': 'TP-1',
+        Kelas: 'IV',
+        'Judul Materi': 'Keberagaman dalam Islam',
+        Ringkasan: 'Pesan pokok Q.S. Al-Hujurat ayat 13.',
+        'Alokasi JP': '',
+        'Referensi Sumber': 'Buku Paket PAI Kls 4',
+        'Tautan Sumber': 'https://example.go.id/materi',
+      },
+      {
+        'Kode TP': 'TP-1',
+        'Judul Materi': 'Ambigu Tanpa Kelas',
+      },
+      {
+        'Kode TP': 'TP-1',
+        Kelas: 'IV',
+        'Judul Materi': 'Keberagaman dalam Islam',
+      },
+      {
+        'Kode TP': 'TP-1',
+        Kelas: 'V',
+        'Judul Materi': 'Link Berbahaya',
+        'Tautan Sumber': 'javascript:alert(1)',
+      },
+    ],
+    tps,
+    []
+  );
+  assert.equal(matPreview[0].valid, true);
+  assert.equal(matPreview[0].matchedLearningObjectiveId, 'tp-4-1');
+  assert.equal(matPreview[0].jpAllocation, 4);
+  assert.equal(matPreview[0].warnings.length, 1);
+  assert.equal(matPreview[1].valid, false);
+  assert.match(matPreview[1].errors[0], /lebih dari satu kelas/i);
+  assert.equal(matPreview[2].valid, false);
+  assert.match(matPreview[2].errors[0], /Duplikat/);
+  assert.equal(matPreview[3].valid, false);
+  assert.match(matPreview[3].errors[0], /http/i);
+
+  const protaPreview = buildPlanImportPreviewRows(
+    [
+      {
+        'Kode TP': 'TP-1',
+        Kelas: '4',
+        'Materi / Pokok Bahasan': 'Keberagaman',
+        'Alokasi JP': '',
+      },
+    ],
+    'prota',
+    tps,
+    []
+  );
+  assert.equal(protaPreview[0].valid, true);
+  assert.equal(protaPreview[0].jpAllocation, 4);
+  assert.equal(protaPreview[0].month, '');
+
+  const prosemPreview = buildPlanImportPreviewRows(
+    [
+      {
+        'Kode TP': 'TP-1',
+        Kelas: 'V',
+        'Materi / Pokok Bahasan': 'Q.S. Al-Maun',
+        'Alokasi JP': '3',
+        Bulan: '',
+      },
+      {
+        'Kode TP': 'TP-1',
+        Kelas: 'V',
+        'Materi / Pokok Bahasan': 'Q.S. Al-Maun',
+        'Alokasi JP': '3',
+        Bulan: 'Januari',
+        'Rentang Pekan': 'M1-M2',
+      },
+    ],
+    'prosem',
+    tps,
+    []
+  );
+  assert.equal(prosemPreview[0].valid, false);
+  assert.match(prosemPreview[0].errors[0], /Bulan wajib/i);
+  assert.equal(prosemPreview[1].valid, true);
+  assert.equal(prosemPreview[1].matchedLearningObjectiveId, 'tp-5-1');
+  assert.equal(prosemPreview[1].semester, 'genap');
 });

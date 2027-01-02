@@ -29,6 +29,8 @@ import type {
 } from '../types';
 import type {
   CurriculumImportPreviewRow,
+  LearningPlanImportPreviewRow,
+  MaterialImportPreviewRow,
   TpImportPreviewRow,
 } from '../utils/curriculumUtils';
 
@@ -445,6 +447,56 @@ export async function deleteMaterial(
   }
 }
 
+export async function batchImportMaterials(
+  schoolId: string,
+  academicYearId: string,
+  actorUid: string,
+  rows: MaterialImportPreviewRow[]
+): Promise<number> {
+  const path = matColPath(schoolId);
+  const validRows = rows.filter(
+    (r) =>
+      r.valid &&
+      r.matchedLearningObjectiveId &&
+      r.grade != null &&
+      r.phase &&
+      r.semester
+  );
+  if (validRows.length === 0) return 0;
+
+  try {
+    const chunkSize = 200;
+    for (let i = 0; i < validRows.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const chunk = validRows.slice(i, i + chunkSize);
+      for (const row of chunk) {
+        const id = makeDocId('mat');
+        batch.set(doc(db, path, id), {
+          schoolId,
+          academicYearId,
+          learningObjectiveId: row.matchedLearningObjectiveId,
+          phase: row.phase as CurriculumPhase,
+          grade: row.grade as number,
+          semester: row.semester as SemesterType,
+          title: row.title.trim(),
+          summary: row.summary.trim(),
+          jpAllocation: row.jpAllocation,
+          resourceRef: row.resourceRef.trim(),
+          resourceUrl: row.resourceUrl.trim(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: actorUid,
+          updatedBy: actorUid,
+        });
+      }
+      await batch.commit();
+    }
+    return validRows.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 // ------------------------------------------------------------------
 // Prota & Prosem (learningPlans)
 // ------------------------------------------------------------------
@@ -549,5 +601,56 @@ export async function deleteLearningPlan(
     await deleteDoc(doc(db, planColPath(schoolId), planId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function batchImportLearningPlans(
+  schoolId: string,
+  academicYearId: string,
+  actorUid: string,
+  rows: LearningPlanImportPreviewRow[]
+): Promise<number> {
+  const path = planColPath(schoolId);
+  const validRows = rows.filter(
+    (r) =>
+      r.valid &&
+      r.matchedLearningObjectiveId &&
+      r.grade != null &&
+      r.phase &&
+      r.semester
+  );
+  if (validRows.length === 0) return 0;
+
+  try {
+    const chunkSize = 200;
+    for (let i = 0; i < validRows.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const chunk = validRows.slice(i, i + chunkSize);
+      for (const row of chunk) {
+        const id = makeDocId(row.planType === 'prota' ? 'prota' : 'prosem');
+        batch.set(doc(db, path, id), {
+          schoolId,
+          academicYearId,
+          planType: row.planType,
+          grade: row.grade as number,
+          phase: row.phase as CurriculumPhase,
+          semester: row.semester as SemesterType,
+          learningObjectiveId: row.matchedLearningObjectiveId,
+          materialTitle: row.materialTitle.trim(),
+          jpAllocation: row.jpAllocation,
+          month: row.month.trim(),
+          weekRange: row.weekRange.trim(),
+          notes: row.notes.trim(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: actorUid,
+          updatedBy: actorUid,
+        });
+      }
+      await batch.commit();
+    }
+    return validRows.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

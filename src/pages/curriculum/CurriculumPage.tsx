@@ -20,6 +20,8 @@ import { recordAuditLog } from '../../repositories/auditLogRepository';
 import {
   batchImportCurriculumItems,
   batchImportLearningObjectives,
+  batchImportLearningPlans,
+  batchImportMaterials,
   createCurriculumItem,
   createLearningObjective,
   createLearningPlan,
@@ -44,12 +46,14 @@ import { CurriculumItemModal } from '../../features/curriculum/CurriculumItemMod
 import { LearningObjectiveModal } from '../../features/curriculum/LearningObjectiveModal';
 import { MaterialModal } from '../../features/curriculum/MaterialModal';
 import { LearningPlanModal } from '../../features/curriculum/LearningPlanModal';
-import { CurriculumImportModal } from '../../features/curriculum/CurriculumImportModal';
+import { CurriculumImportModal, type CurriculumImportMode } from '../../features/curriculum/CurriculumImportModal';
 import { PAI_ELEMENTS, ROMAN_GRADE } from '../../utils/constants';
 import {
   computeJpTotals,
   getSafeHttpUrl,
   type CurriculumImportPreviewRow,
+  type LearningPlanImportPreviewRow,
+  type MaterialImportPreviewRow,
   type TpImportPreviewRow,
 } from '../../utils/curriculumUtils';
 import {
@@ -125,7 +129,7 @@ export function CurriculumPage() {
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [planModalType, setPlanModalType] = useState<PlanType>('prota');
   const [editingPlan, setEditingPlan] = useState<LearningPlan | null>(null);
-  const [importMode, setImportMode] = useState<'cp' | 'tp' | null>(null);
+  const [importMode, setImportMode] = useState<CurriculumImportMode | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -373,6 +377,36 @@ export function CurriculumPage() {
     await loadAll();
   }
 
+  async function handleImportMaterials(rows: MaterialImportPreviewRow[]) {
+    if (!user) return;
+    const count = await batchImportMaterials(schoolId, academicYearId, user.uid, rows);
+    await logAction('IMPORT_MATERIAL', 'material', academicYearId, `Mengimpor ${count} baris materi dari Excel`);
+    showToast({ type: 'success', title: 'Impor Materi selesai', description: `${count} materi tersimpan.` });
+    await loadAll();
+  }
+
+  async function handleImportPlans(rows: LearningPlanImportPreviewRow[], planType: PlanType) {
+    if (!user) return;
+    const label = planType === 'prota' ? 'Prota' : 'Prosem';
+    const count = await batchImportLearningPlans(schoolId, academicYearId, user.uid, rows);
+    await logAction('IMPORT_PLAN', 'learningPlan', academicYearId, `Mengimpor ${count} baris ${label} dari Excel`);
+    showToast({ type: 'success', title: `Impor ${label} selesai`, description: `${count} entri ${label} tersimpan.` });
+    await loadAll();
+  }
+
+  function openImportModal() {
+    if ((tab === 'materi' || tab === 'prota' || tab === 'prosem') && tps.length === 0) {
+      showToast({
+        type: 'warning',
+        title: 'Tambahkan TP terlebih dahulu',
+        description: 'Impor Materi, Prota, dan Prosem memerlukan Kode TP yang sudah tersimpan.',
+      });
+      setTab('tp');
+      return;
+    }
+    setImportMode(tab);
+  }
+
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -518,16 +552,14 @@ export function CurriculumPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {(tab === 'cp' || tab === 'tp') && (
-            <button
-              type="button"
-              onClick={() => setImportMode(tab)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors"
-            >
-              <Upload className="h-4 w-4 text-toska-600" />
-              Impor Excel
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={openImportModal}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors"
+          >
+            <Upload className="h-4 w-4 text-toska-600" />
+            Impor Excel
+          </button>
           <button
             type="button"
             onClick={handleExportActiveTab}
@@ -987,7 +1019,7 @@ export function CurriculumPage() {
             filteredMaterials.length === 0 ? (
               <EmptyState
                 title="Belum ada materi pembelajaran"
-                description="Catat pokok bahasan dan sumber belajar resmi yang terhubung langsung ke TP/ATP."
+                description="Catat pokok bahasan dan sumber belajar resmi yang terhubung langsung ke TP/ATP, atau impor cepat dari Excel."
                 actionLabel="Tambah Materi"
                 onAction={openAddModal}
               />
@@ -1094,7 +1126,7 @@ export function CurriculumPage() {
                         ? 'Belum ada entri Program Tahunan (Prota)'
                         : 'Belum ada entri Program Semester (Prosem)'
                     }
-                    description="Distribusikan alokasi JP dari TP/ATP ke dalam jadwal tahunan atau per bulan/pekan."
+                    description="Distribusikan alokasi JP dari TP/ATP ke dalam jadwal tahunan atau per bulan/pekan, atau impor cepat dari Excel."
                     actionLabel={isProta ? 'Tambah Prota' : 'Tambah Prosem'}
                     onAction={openAddModal}
                   />
@@ -1225,9 +1257,13 @@ export function CurriculumPage() {
         mode={importMode || 'cp'}
         curriculumItems={cps}
         learningObjectives={tps}
+        materials={materials}
+        learningPlans={plans}
         onClose={() => setImportMode(null)}
         onImportCp={handleImportCp}
         onImportTp={handleImportTp}
+        onImportMaterials={handleImportMaterials}
+        onImportPlans={handleImportPlans}
       />
 
       <Modal

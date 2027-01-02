@@ -51,6 +51,41 @@ export interface TpImportPreviewRow {
   warnings: string[];
 }
 
+export interface MaterialImportPreviewRow {
+  rowNumber: number;
+  tpCode: string;
+  matchedLearningObjectiveId: string;
+  grade: number | null;
+  phase: CurriculumPhase | '';
+  semester: SemesterType | '';
+  title: string;
+  summary: string;
+  jpAllocation: number;
+  resourceRef: string;
+  resourceUrl: string;
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface LearningPlanImportPreviewRow {
+  rowNumber: number;
+  planType: PlanType;
+  tpCode: string;
+  matchedLearningObjectiveId: string;
+  grade: number | null;
+  phase: CurriculumPhase | '';
+  semester: SemesterType | '';
+  materialTitle: string;
+  jpAllocation: number;
+  month: string;
+  weekRange: string;
+  notes: string;
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
 export interface JpSummary {
   totalTpJp: number;
   totalMaterialJp: number;
@@ -605,6 +640,284 @@ export function buildTpImportPreviewRows(
       semester,
       jpAllocation: Number.isInteger(parsedJp) && parsedJp >= 0 ? parsedJp : 0,
       sourceReference,
+      valid: errors.length === 0,
+      errors,
+      warnings,
+    };
+  });
+}
+
+function findMatchingTpForImport(
+  tpCode: string,
+  parsedGrade: number | null,
+  learningObjectives: LearningObjective[]
+): { matched: LearningObjective | undefined; ambiguous: boolean } {
+  const normCode = tpCode.trim().toLowerCase();
+  if (!normCode) return { matched: undefined, ambiguous: false };
+
+  const codeMatches = learningObjectives.filter(
+    (tp) => tp.code.trim().toLowerCase() === normCode
+  );
+  if (codeMatches.length === 0) {
+    return { matched: undefined, ambiguous: false };
+  }
+  if (parsedGrade != null) {
+    const exact = codeMatches.find((tp) => tp.grade === parsedGrade);
+    return { matched: exact, ambiguous: false };
+  }
+  if (codeMatches.length > 1) {
+    return { matched: undefined, ambiguous: true };
+  }
+  return { matched: codeMatches[0], ambiguous: false };
+}
+
+/**
+ * Validates imported Materi Pembelajaran rows linked by Kode TP to existing LearningObjective records.
+ */
+export function buildMaterialImportPreviewRows(
+  rawRows: Record<string, string>[],
+  learningObjectives: LearningObjective[],
+  existingMaterials: Pick<MaterialItem, 'learningObjectiveId' | 'title'>[]
+): MaterialImportPreviewRow[] {
+  const existingKeys = new Set(
+    existingMaterials.map(
+      (m) => `${m.learningObjectiveId}:${m.title.trim().toLowerCase()}`
+    )
+  );
+  const fileSeen = new Map<string, number>();
+
+  return rawRows.map((row, idx) => {
+    const rowNumber = idx + 2;
+    const tpCode = pickField(row, ['kodetp', 'tp', 'tpcode', 'kode']);
+    const gradeRaw = pickField(row, ['kelas', 'tingkat', 'grade']);
+    const parsedGrade = gradeRaw ? parseGrade(gradeRaw) : null;
+    const title = pickField(row, ['judulmateri', 'materi', 'judul', 'title', 'pokokbahasan']);
+    const summary = pickField(row, ['ringkasan', 'deskripsi', 'uraian', 'summary']);
+    const jpRaw = pickField(row, ['alokasijp', 'jp', 'jpallocation']);
+    const resourceRef = pickField(row, [
+      'referensisumber',
+      'referensi',
+      'sumber',
+      'resourceref',
+      'sumberbelajar',
+    ]);
+    const resourceUrl = pickField(row, ['tautansumber', 'url', 'resourceurl', 'link', 'tautan']);
+
+    const errors: string[] = [];
+    const warnings: string[] = [];
+
+    if (gradeRaw && parsedGrade === null) {
+      errors.push('Kolom Kelas tidak dikenali (gunakan I–VI atau 1–6).');
+    }
+
+    const { matched: matchedTp, ambiguous } = findMatchingTpForImport(
+      tpCode,
+      parsedGrade,
+      learningObjectives
+    );
+
+    if (!tpCode) {
+      errors.push('Kode TP wajib diisi.');
+    } else if (ambiguous) {
+      errors.push(`Kode TP "${tpCode}" ditemukan di lebih dari satu kelas; isi kolom Kelas.`);
+    } else if (!matchedTp) {
+      errors.push(
+        `Kode TP "${tpCode}" tidak ditemukan${parsedGrade ? ` di Kelas ${parsedGrade}` : ''}.`
+      );
+    }
+
+    if (title.length < CURRICULUM_LIMITS.materialTitleMin) {
+      errors.push(`Judul materi minimal ${CURRICULUM_LIMITS.materialTitleMin} karakter.`);
+    } else if (title.length > CURRICULUM_LIMITS.materialTitleMax) {
+      errors.push(`Judul materi maksimal ${CURRICULUM_LIMITS.materialTitleMax} karakter.`);
+    } else if (matchedTp) {
+      const key = `${matchedTp.id}:${title.toLowerCase()}`;
+      if (existingKeys.has(key)) {
+        errors.push(`Materi "${title}" pada TP ${matchedTp.code} sudah ada di database.`);
+      } else if (fileSeen.has(key)) {
+        errors.push(`Duplikat materi pada TP yang sama dengan baris ${fileSeen.get(key)}.`);
+      } else {
+        fileSeen.set(key, rowNumber);
+      }
+    }
+
+    if (summary.length > CURRICULUM_LIMITS.materialSummaryMax) {
+      errors.push(`Ringkasan maksimal ${CURRICULUM_LIMITS.materialSummaryMax} karakter.`);
+    }
+
+    let parsedJp = matchedTp ? matchedTp.jpAllocation : 0;
+    if (jpRaw) {
+      const n = Number.parseInt(jpRaw, 10);
+      if (!Number.isInteger(n) || n < 0 || n > 100) {
+        errors.push('Alokasi JP harus angka bulat 0–100.');
+        parsedJp = 0;
+      } else {
+        parsedJp = n;
+      }
+    } else if (matchedTp) {
+      warnings.push(`Alokasi JP kosong, mengikuti JP TP (${matchedTp.jpAllocation} JP).`);
+    }
+
+    if (resourceRef.length > 300) {
+      errors.push('Referensi sumber maksimal 300 karakter.');
+    }
+
+    if (resourceUrl && !isValidOptionalHttpUrl(resourceUrl)) {
+      errors.push('Tautan sumber harus diawali http:// atau https://.');
+    }
+
+    const semesterRaw = pickField(row, ['semester', 'smt']);
+    if (semesterRaw && matchedTp) {
+      const parsedSem = parseSemester(semesterRaw);
+      if (parsedSem && parsedSem !== matchedTp.semester) {
+        warnings.push(
+          `Semester di berkas berbeda dengan TP ${matchedTp.code} (mengikuti TP: ${matchedTp.semester === 'ganjil' ? 'Ganjil' : 'Genap'}).`
+        );
+      }
+    }
+
+    return {
+      rowNumber,
+      tpCode,
+      matchedLearningObjectiveId: matchedTp?.id || '',
+      grade: matchedTp?.grade ?? parsedGrade,
+      phase: matchedTp?.phase ?? '',
+      semester: matchedTp?.semester ?? '',
+      title,
+      summary,
+      jpAllocation: parsedJp,
+      resourceRef,
+      resourceUrl,
+      valid: errors.length === 0,
+      errors,
+      warnings,
+    };
+  });
+}
+
+/**
+ * Validates imported Prota or Prosem rows linked by Kode TP to existing LearningObjective records.
+ */
+export function buildPlanImportPreviewRows(
+  rawRows: Record<string, string>[],
+  planType: PlanType,
+  learningObjectives: LearningObjective[],
+  existingPlans: Pick<
+    LearningPlan,
+    'planType' | 'learningObjectiveId' | 'materialTitle' | 'month' | 'weekRange'
+  >[]
+): LearningPlanImportPreviewRow[] {
+  const existingKeys = new Set(
+    existingPlans
+      .filter((p) => p.planType === planType)
+      .map(
+        (p) =>
+          `${p.learningObjectiveId}:${p.materialTitle.trim().toLowerCase()}:${p.month.trim().toLowerCase()}:${p.weekRange.trim().toLowerCase()}`
+      )
+  );
+  const fileSeen = new Map<string, number>();
+
+  return rawRows.map((row, idx) => {
+    const rowNumber = idx + 2;
+    const tpCode = pickField(row, ['kodetp', 'tp', 'tpcode', 'kode']);
+    const gradeRaw = pickField(row, ['kelas', 'tingkat', 'grade']);
+    const parsedGrade = gradeRaw ? parseGrade(gradeRaw) : null;
+    const materialTitle = pickField(row, [
+      'materipokokbahasan',
+      'pokokbahasan',
+      'judulmateri',
+      'materi',
+      'topik',
+      'materialtitle',
+      'title',
+    ]);
+    const jpRaw = pickField(row, ['alokasijp', 'jp', 'jpallocation']);
+    const month = pickField(row, ['bulan', 'month']);
+    const weekRange = pickField(row, ['rentangpekan', 'pekan', 'minggu', 'weekrange', 'rentangminggu']);
+    const notes = pickField(row, ['catatan', 'keterangan', 'notes']);
+
+    const errors: string[] = [];
+    const warnings: string[] = [];
+
+    if (gradeRaw && parsedGrade === null) {
+      errors.push('Kolom Kelas tidak dikenali (gunakan I–VI atau 1–6).');
+    }
+
+    const { matched: matchedTp, ambiguous } = findMatchingTpForImport(
+      tpCode,
+      parsedGrade,
+      learningObjectives
+    );
+
+    if (!tpCode) {
+      errors.push('Kode TP wajib diisi.');
+    } else if (ambiguous) {
+      errors.push(`Kode TP "${tpCode}" ditemukan di lebih dari satu kelas; isi kolom Kelas.`);
+    } else if (!matchedTp) {
+      errors.push(
+        `Kode TP "${tpCode}" tidak ditemukan${parsedGrade ? ` di Kelas ${parsedGrade}` : ''}.`
+      );
+    }
+
+    if (materialTitle.length < 1 || materialTitle.length > CURRICULUM_LIMITS.materialTitleMax) {
+      errors.push(
+        `Materi/pokok bahasan wajib diisi (1–${CURRICULUM_LIMITS.materialTitleMax} karakter).`
+      );
+    }
+
+    let parsedJp = 0;
+    if (jpRaw) {
+      const n = Number.parseInt(jpRaw, 10);
+      if (!Number.isInteger(n) || n < 1 || n > 100) {
+        errors.push('Alokasi JP harus angka bulat 1–100.');
+      } else {
+        parsedJp = n;
+      }
+    } else if (matchedTp && matchedTp.jpAllocation >= 1) {
+      parsedJp = Math.min(100, matchedTp.jpAllocation);
+      warnings.push(`Alokasi JP kosong, mengikuti JP TP (${parsedJp} JP).`);
+    } else {
+      errors.push('Alokasi JP wajib diisi (angka bulat 1–100).');
+    }
+
+    if (planType === 'prosem' && !month) {
+      errors.push('Bulan wajib diisi untuk Program Semester (Prosem).');
+    } else if (month.length > 20) {
+      errors.push('Nama bulan maksimal 20 karakter.');
+    }
+
+    if (weekRange.length > 30) {
+      errors.push('Rentang pekan maksimal 30 karakter.');
+    }
+
+    if (notes.length > 300) {
+      errors.push('Catatan maksimal 300 karakter.');
+    }
+
+    if (matchedTp && materialTitle && month.length <= 20 && weekRange.length <= 30) {
+      const key = `${matchedTp.id}:${materialTitle.toLowerCase()}:${month.toLowerCase()}:${weekRange.toLowerCase()}`;
+      if (existingKeys.has(key)) {
+        errors.push(`Entri "${materialTitle}" pada TP ${matchedTp.code} sudah ada di database.`);
+      } else if (fileSeen.has(key)) {
+        errors.push(`Duplikat entri dengan baris ${fileSeen.get(key)}.`);
+      } else {
+        fileSeen.set(key, rowNumber);
+      }
+    }
+
+    return {
+      rowNumber,
+      planType,
+      tpCode,
+      matchedLearningObjectiveId: matchedTp?.id || '',
+      grade: matchedTp?.grade ?? parsedGrade,
+      phase: matchedTp?.phase ?? '',
+      semester: matchedTp?.semester ?? '',
+      materialTitle,
+      jpAllocation: parsedJp,
+      month,
+      weekRange,
+      notes,
       valid: errors.length === 0,
       errors,
       warnings,
